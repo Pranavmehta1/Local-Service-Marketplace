@@ -2,41 +2,13 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Worker = require('../models/Worker');
 
-const OTP_SECRET = process.env.OTP_SECRET || process.env.JWT_SECRET || 'localfix-otp-secret-salt';
-const usedVerificationTokens = new Set();
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-/**
- * Enforce OTP verification before direct registration endpoints succeed.
- * Prevents bypassing email OTP verification via direct API calls.
- */
-function verifySignupOtpToken(token, email) {
-  if (!token || typeof token !== 'string') {
-    return { ok: false, message: 'Email verification is required before creating an account. Please complete OTP verification first.' };
-  }
-  try {
-    const decoded = jwt.verify(token, OTP_SECRET);
-    if (!decoded || decoded.verified !== true || decoded.purpose !== 'register') {
-      return { ok: false, message: 'Invalid verification token. Please verify your email with OTP again.' };
-    }
-    const tokenEmail = (decoded.email || decoded.identifier || '').trim().toLowerCase();
-    if (decoded.identifierType === 'email' && tokenEmail !== email) {
-      return { ok: false, message: 'Verification token does not match the submitted email address.' };
-    }
-    if (decoded.jti && usedVerificationTokens.has(decoded.jti)) {
-      return { ok: false, message: 'This verification session has already been used. Please request a new OTP.' };
-    }
-    return { ok: true, decoded };
-  } catch (err) {
-    return { ok: false, message: 'Verification session expired or invalid. Please verify your email again.' };
-  }
-}
-
-function markSignupTokenUsed(decoded) {
-  if (decoded && decoded.jti) {
-    if (usedVerificationTokens.size > 5000) usedVerificationTokens.clear();
-    usedVerificationTokens.add(decoded.jti);
-  }
-}
+const isValidEmail = (email) => typeof email === 'string' && EMAIL_REGEX.test(email.trim());
+const isValidPhone = (phone) => {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return digits.length >= 10 && digits.length <= 15;
+};
 
 const signToken = (user) =>
   jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, {
@@ -51,9 +23,7 @@ const sanitize = (user) => ({
   role: user.role,
   location: user.location,
   profileImage: user.profileImage,
-  isVerified: !!user.isVerified,
-  isEmailVerified: !!user.isEmailVerified,
-  isPhoneVerified: !!user.isPhoneVerified,
+  isVerified: user.isVerified !== false,
 });
 
 // POST /api/auth/register/customer
@@ -62,48 +32,37 @@ const registerCustomer = async (req, res, next) => {
     const name = (req.body.name || '').trim();
     const email = (req.body.email || '').trim().toLowerCase();
     const phone = (req.body.phone || '').trim();
-    const password = req.body.password;
+    const password = req.body.password || '';
     const location = (req.body.location || req.body.area || req.body.city || 'Model Town, Ludhiana').trim();
-    const verificationToken = req.body.verificationToken;
 
     if (!name || !email || !phone || !password) {
       return res.status(400).json({ message: 'All fields are required' });
     }
-
-    const tokenCheck = verifySignupOtpToken(verificationToken, email);
-    if (!tokenCheck.ok) {
-      return res.status(403).json({ message: tokenCheck.message, verificationRequired: true });
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ message: 'Please enter a valid email address.' });
+    }
+    if (!isValidPhone(phone)) {
+      return res.status(400).json({ message: 'Please enter a valid 10-digit phone number.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters.' });
     }
 
-    let existing = await User.findOne({ email });
-    if (existing && existing.isVerified) {
+    const existing = await User.findOne({ email });
+    if (existing) {
       return res.status(409).json({ message: 'Email already registered. Please sign in.' });
     }
 
-    let user;
-    if (existing) {
-      existing.name = name;
-      existing.phone = phone;
-      existing.password = password;
-      existing.location = location;
-      existing.role = 'customer';
-      existing.isVerified = true;
-      existing.isEmailVerified = true;
-      user = await existing.save();
-    } else {
-      user = await User.create({
-        name,
-        email,
-        phone,
-        password,
-        location,
-        role: 'customer',
-        isVerified: true,
-        isEmailVerified: true,
-      });
-    }
+    const user = await User.create({
+      name,
+      email,
+      phone,
+      password,
+      location,
+      role: 'customer',
+      isVerified: true,
+    });
 
-    markSignupTokenUsed(tokenCheck.decoded);
     res.status(201).json({ token: signToken(user), user: sanitize(user) });
   } catch (err) {
     next(err);
@@ -112,86 +71,72 @@ const registerCustomer = async (req, res, next) => {
 
 // POST /api/auth/register/worker
 const registerWorker = async (req, res, next) => {
+  let createdUserId = null;
   try {
     const name = (req.body.name || '').trim();
     const email = (req.body.email || '').trim().toLowerCase();
     const phone = (req.body.phone || '').trim();
-    const password = req.body.password;
+    const password = req.body.password || '';
     const location = (req.body.location || req.body.area || req.body.serviceArea || 'Model Town, Ludhiana').trim();
     const serviceArea = (req.body.serviceArea || req.body.area || req.body.location || 'Model Town, Ludhiana').trim();
-    const serviceCategory = req.body.serviceCategory || req.body.category || 'electrician';
-    const experience = Number(req.body.experience) || 1;
-    const startingPrice = req.body.startingPrice != null
-      ? Number(req.body.startingPrice)
-      : (req.body.price != null ? Number(req.body.price) : 200);
+
+    const allowedCategories = Worker.SERVICE_CATEGORIES || [
+      'electrician', 'plumber', 'ac_repair', 'ro_repair', 'carpenter', 'cleaning', 'appliance_repair',
+    ];
+    const rawCategory = req.body.serviceCategory || req.body.category || 'electrician';
+    const serviceCategory = allowedCategories.includes(rawCategory) ? rawCategory : 'electrician';
+
+    const experience = Math.max(0, Number(req.body.experience) || 1);
+    const startingPrice = req.body.startingPrice != null && req.body.startingPrice !== ''
+      ? Math.max(0, Number(req.body.startingPrice))
+      : (req.body.price != null && req.body.price !== '' ? Math.max(0, Number(req.body.price)) : 200);
     const skills = req.body.skills || '';
     const workingHours = req.body.workingHours;
-    const verificationToken = req.body.verificationToken;
 
     if (!name || !email || !phone || !password) {
       return res.status(400).json({ message: 'Missing required worker fields' });
     }
-
-    const tokenCheck = verifySignupOtpToken(verificationToken, email);
-    if (!tokenCheck.ok) {
-      return res.status(403).json({ message: tokenCheck.message, verificationRequired: true });
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ message: 'Please enter a valid email address.' });
+    }
+    if (!isValidPhone(phone)) {
+      return res.status(400).json({ message: 'Please enter a valid 10-digit phone number.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters.' });
     }
 
-    let existing = await User.findOne({ email });
-    if (existing && existing.isVerified) {
+    const existing = await User.findOne({ email });
+    if (existing) {
       return res.status(409).json({ message: 'Email already registered. Please sign in.' });
     }
 
-    let user;
-    if (existing) {
-      existing.name = name;
-      existing.phone = phone;
-      existing.password = password;
-      existing.location = location;
-      existing.role = 'worker';
-      existing.isVerified = true;
-      existing.isEmailVerified = true;
-      user = await existing.save();
-    } else {
-      user = await User.create({
-        name,
-        email,
-        phone,
-        password,
-        location,
-        role: 'worker',
-        isVerified: true,
-        isEmailVerified: true,
-      });
-    }
+    const user = await User.create({
+      name,
+      email,
+      phone,
+      password,
+      location,
+      role: 'worker',
+      isVerified: true,
+    });
+    createdUserId = user._id;
 
-    let worker = await Worker.findOne({ userId: user._id });
     const parsedSkills = Array.isArray(skills)
       ? skills
       : String(skills || '').split(',').map((s) => s.trim()).filter(Boolean);
 
-    if (worker) {
-      worker.serviceCategory = serviceCategory;
-      worker.experience = experience;
-      worker.skills = parsedSkills;
-      worker.serviceArea = serviceArea;
-      worker.pricing = { startingPrice };
-      if (workingHours) worker.workingHours = workingHours;
-      await worker.save();
-    } else {
-      worker = await Worker.create({
-        userId: user._id,
-        serviceCategory,
-        experience,
-        skills: parsedSkills,
-        serviceArea,
-        pricing: { startingPrice },
-        workingHours: workingHours || undefined,
-        verificationStatus: 'pending',
-      });
-    }
+    const worker = await Worker.create({
+      userId: user._id,
+      serviceCategory,
+      experience,
+      skills: parsedSkills,
+      serviceArea,
+      pricing: { startingPrice },
+      workingHours: workingHours || undefined,
+      verificationStatus: 'pending',
+    });
 
-    markSignupTokenUsed(tokenCheck.decoded);
     res.status(201).json({
       token: signToken(user),
       user: sanitize(user),
@@ -199,6 +144,9 @@ const registerWorker = async (req, res, next) => {
       notice: 'Registration received. Your profile will be visible to customers once an admin verifies your account.',
     });
   } catch (err) {
+    if (createdUserId) {
+      await User.deleteOne({ _id: createdUserId }).catch(() => {});
+    }
     next(err);
   }
 };
@@ -217,15 +165,6 @@ const login = async (req, res, next) => {
     }
     if (user.isSuspended) return res.status(403).json({ message: 'This account has been suspended' });
 
-    // Block unverified accounts from logging in
-    if (!user.isVerified && user.role !== 'admin') {
-      return res.status(403).json({
-        message: 'Your account is not verified yet. Please complete signup email verification to activate your account.',
-        isUnverified: true,
-      });
-    }
-
-    // Normal sign-in: immediate session generation without OTP
     res.json({ token: signToken(user), user: sanitize(user) });
   } catch (err) {
     next(err);

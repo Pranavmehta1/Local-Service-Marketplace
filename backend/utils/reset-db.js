@@ -18,11 +18,10 @@ const run = async () => {
     const delWorkers = await db.collection('workers').deleteMany({});
     console.log('Deleted workers:', delWorkers.deletedCount);
 
-    // 3. Clear bookings, reviews, complaints, otps, notifications
+    // 3. Clear bookings, reviews, complaints, notifications
     const delBookings = await db.collection('bookings').deleteMany({});
     const delReviews = await db.collection('reviews').deleteMany({});
     const delComplaints = await db.collection('complaints').deleteMany({});
-    const delOtps = await db.collection('otps').deleteMany({});
     const delNotifications = await db.collection('notifications').deleteMany({});
     console.log('Cleared operational collections.');
 
