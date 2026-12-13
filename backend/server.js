@@ -35,23 +35,16 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/platform', statsRoutes);
 app.use('/api/stats', statsRoutes);
 
-// Serve frontend static files
-const frontendDir = path.resolve(__dirname, '../frontend');
+// Serve compiled React SPA build when available, fallback to raw frontend dir
+const distDir = path.resolve(__dirname, '../frontend/dist');
+const legacyFrontendDir = path.resolve(__dirname, '../frontend');
+const frontendDir = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : legacyFrontendDir;
 app.use(express.static(frontendDir));
-
-// Clean URL support for /pages/...
-app.get('/pages/:page', (req, res, next) => {
-  const filePath = path.join(frontendDir, 'pages', `${req.params.page}.html`);
-  if (fs.existsSync(filePath)) return res.sendFile(filePath);
-  next();
-});
 
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api')) return next();
   const direct = path.join(frontendDir, req.path);
   if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return res.sendFile(direct);
-  const withHtml = path.join(frontendDir, `${req.path}.html`);
-  if (fs.existsSync(withHtml)) return res.sendFile(withHtml);
   res.sendFile(path.join(frontendDir, 'index.html'));
 });
 
