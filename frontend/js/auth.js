@@ -93,6 +93,12 @@ document.addEventListener("DOMContentLoaded", () => {
     return valid;
   };
 
+  const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || "").trim());
+  const isValidPhone = (phone) => {
+    const digits = String(phone || "").replace(/\D/g, "");
+    return digits.length >= 10 && digits.length <= 15;
+  };
+
   // ── Role/Tab UI ───────────────────────────────────────────────────────────
   const updateRoleSpecificTexts = () => {
     const title = document.getElementById("authFormTitle");
@@ -208,19 +214,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const startExpiryCountdown = (seconds = 300) => {
     clearInterval(otpState.expiryTimer);
-    otpState.expirySeconds = seconds;
+    const expiresAtMs = Date.now() + seconds * 1000;
     const update = () => {
-      const m = Math.floor(otpState.expirySeconds / 60);
-      const s = otpState.expirySeconds % 60;
+      const remaining = Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000));
+      otpState.expirySeconds = remaining;
+      const m = Math.floor(remaining / 60);
+      const s = remaining % 60;
       if (otpCountdownEl) {
         otpCountdownEl.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
       }
-      if (otpState.expirySeconds <= 0) {
+      if (remaining <= 0) {
         clearInterval(otpState.expiryTimer);
         showOtpError(t("otp.err_expired", "This verification code has expired. Please request a new code."));
         if (btnOtpVerify) btnOtpVerify.disabled = true;
       }
-      otpState.expirySeconds -= 1;
     };
     update();
     otpState.expiryTimer = setInterval(update, 1000);
@@ -228,19 +235,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const startCooldownTimer = (seconds = 60) => {
     clearInterval(otpState.cooldownTimer);
-    otpState.cooldownSeconds = seconds;
+    const availableAtMs = Date.now() + seconds * 1000;
     if (btnOtpResend) btnOtpResend.disabled = true;
 
     const update = () => {
-      if (otpState.cooldownSeconds <= 0) {
+      const remaining = Math.max(0, Math.ceil((availableAtMs - Date.now()) / 1000));
+      otpState.cooldownSeconds = remaining;
+      if (remaining <= 0) {
         clearInterval(otpState.cooldownTimer);
         if (btnOtpResend) btnOtpResend.disabled = false;
         if (btnOtpResendText) btnOtpResendText.textContent = t("otp.resend_code", "Resend Code");
       } else {
         if (btnOtpResendText) {
-          btnOtpResendText.textContent = `${t("otp.resend_in", "Resend in")} ${otpState.cooldownSeconds}s`;
+          btnOtpResendText.textContent = `${t("otp.resend_in", "Resend in")} ${remaining}s`;
         }
-        otpState.cooldownSeconds -= 1;
       }
     };
     update();
@@ -285,8 +293,9 @@ document.addEventListener("DOMContentLoaded", () => {
     otpDigits.forEach((d) => (d.disabled = verifying));
   };
 
+  let isSendingOtp = false;
+
   const showOtpScreen = async ({ purpose, email, phone, role, userData, user }) => {
-    otpState.active = true;
     otpState.purpose = purpose;
     otpState.type = "email";
     otpState.email = email || "";
@@ -295,11 +304,17 @@ document.addEventListener("DOMContentLoaded", () => {
     otpState.pendingUserData = userData || null;
     otpState.user = user || null;
 
+    // Dispatch OTP BEFORE switching away from the form so errors (e.g. duplicate email, SMTP errors)
+    // display directly on the signup form instead of stranding the user on an empty OTP screen.
+    const res = await requestOtpFromBackend();
+
+    otpState.active = true;
     authMainFlow?.classList.add("d-none");
     otpSection?.classList.remove("d-none");
 
     clearOtpMessages();
     setVerifyingState(false);
+    if (btnOtpVerify) btnOtpVerify.disabled = false;
     otpDigits.forEach((d) => {
       d.value = "";
       d.disabled = false;
@@ -307,9 +322,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (otpDigits[0]) otpDigits[0].focus();
 
     updateOtpLabels();
-    startExpiryCountdown(300);
-
-    await dispatchSendOtp();
+    showOtpNotice(res.message || `Verification code sent to ${otpState.email}`);
+    startExpiryCountdown((res.expiryMinutes || 5) * 60);
+    startCooldownTimer(res.cooldownSeconds || 60);
   };
 
   const hideOtpScreen = () => {
@@ -322,32 +337,61 @@ document.addEventListener("DOMContentLoaded", () => {
     clearOtpMessages();
   };
 
-  // ── Dispatch OTP Send to Backend API ─────────────────────────────────────
+  // ── Backend OTP Send Helper ──────────────────────────────────────────────
+  const requestOtpFromBackend = async () => {
+    if (!window.LocalFixAPI) {
+      throw new Error("LocalFixAPI client is not loaded.");
+    }
+    const isEmail = otpState.type === "email";
+    const identifier = isEmail ? otpState.email : otpState.phone;
+    return await window.LocalFixAPI.post("/otp/send", {
+      identifier,
+      type: otpState.type,
+      purpose: otpState.purpose,
+      role: currentRole,
+      email: otpState.email || undefined,
+    }, { auth: false });
+  };
+
+  // ── Dispatch OTP Resend / Switch to Backend API ──────────────────────────
   const dispatchSendOtp = async () => {
+    if (isSendingOtp) return false;
+    isSendingOtp = true;
+
     const isEmail = otpState.type === "email";
     const identifier = isEmail ? otpState.email : otpState.phone;
 
     clearOtpMessages();
+    if (btnOtpResend) btnOtpResend.disabled = true;
     if (btnOtpResendText) btnOtpResendText.textContent = t("otp.resending", "Sending code...");
 
     try {
-      if (!window.LocalFixAPI) {
-        throw new Error("LocalFixAPI client is not loaded.");
-      }
+      const res = await requestOtpFromBackend();
 
-      const res = await window.LocalFixAPI.post("/otp/send", {
-        identifier,
-        type: otpState.type,
-        purpose: otpState.purpose,
-        role: currentRole,
-      }, { auth: false });
+      // Clear old digits, re-enable verify button (critical if prior OTP expired), and restart timers
+      setVerifyingState(false);
+      if (btnOtpVerify) btnOtpVerify.disabled = false;
+      otpDigits.forEach((d) => {
+        d.value = "";
+        d.disabled = false;
+      });
+      if (otpDigits[0]) otpDigits[0].focus();
 
       showOtpNotice(res.message || `Verification code sent to ${identifier}`);
+      startExpiryCountdown((res.expiryMinutes || 5) * 60);
       startCooldownTimer(res.cooldownSeconds || 60);
+      return true;
     } catch (err) {
       showOtpError(err.message || "Failed to dispatch verification code.");
-      if (btnOtpResend) btnOtpResend.disabled = false;
-      if (btnOtpResendText) btnOtpResendText.textContent = t("otp.resend_code", "Resend Code");
+      if (err.cooldownRemaining && err.cooldownRemaining > 0) {
+        startCooldownTimer(err.cooldownRemaining);
+      } else {
+        if (btnOtpResend) btnOtpResend.disabled = false;
+        if (btnOtpResendText) btnOtpResendText.textContent = t("otp.resend_code", "Resend Code");
+      }
+      return false;
+    } finally {
+      isSendingOtp = false;
     }
   };
 
@@ -519,12 +563,19 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Switch Delivery Method (Email <-> SMS)
-  btnOtpSwitchMethod?.addEventListener("click", () => {
-    otpState.type = otpState.type === "email" ? "phone" : "email";
+  btnOtpSwitchMethod?.addEventListener("click", async () => {
+    if (isSendingOtp) return;
+    const prevType = otpState.type;
+    otpState.type = prevType === "email" ? "phone" : "email";
     updateOtpLabels();
     otpDigits.forEach((d) => (d.value = ""));
-    if (otpDigits[0]) otpDigits[0].focus();
-    dispatchSendOtp();
+    const ok = await dispatchSendOtp();
+    if (!ok) {
+      otpState.type = prevType;
+      updateOtpLabels();
+    } else if (otpDigits[0]) {
+      otpDigits[0].focus();
+    }
   });
 
   // Back Button / Change Contact Info
@@ -630,7 +681,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // ── Customer Registration ─────────────────────────────────────────────────
-  customerRegisterForm?.addEventListener("submit", (e) => {
+  customerRegisterForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const nameEl     = document.getElementById("custName");
     const emailEl    = document.getElementById("custEmail");
@@ -638,6 +689,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const passwordEl = document.getElementById("custPassword");
     const stateEl    = document.getElementById("custState");
     const locationEl = document.getElementById("custLocation");
+    const submitBtn  = customerRegisterForm.querySelector('button[type="submit"]');
 
     [nameEl, emailEl, phoneEl, passwordEl].forEach(clearFieldError);
 
@@ -648,17 +700,19 @@ document.addEventListener("DOMContentLoaded", () => {
       { el: passwordEl, msg: "Password is required (min 6 chars)." },
     ])) return;
 
-    if (passwordEl && passwordEl.value.length < 6) {
-      showFieldError(passwordEl, "Password must be at least 6 characters.");
-      return;
-    }
-
     const email = emailEl.value.trim().toLowerCase();
     const phone = phoneEl.value.trim();
 
-    const users = window.Storage.getUsers();
-    if (users.find((u) => u.email.toLowerCase() === email)) {
-      showFieldError(emailEl, "An account with this email already exists.");
+    if (!isValidEmail(email)) {
+      showFieldError(emailEl, "Please enter a valid email address.");
+      return;
+    }
+    if (!isValidPhone(phone)) {
+      showFieldError(phoneEl, "Please enter a valid 10-digit phone number.");
+      return;
+    }
+    if (passwordEl && passwordEl.value.length < 6) {
+      showFieldError(passwordEl, "Password must be at least 6 characters.");
       return;
     }
 
@@ -672,17 +726,32 @@ document.addEventListener("DOMContentLoaded", () => {
       location: locationEl?.value.trim() || "Model Town, Ludhiana",
     };
 
-    showOtpScreen({
-      purpose: "register",
-      email,
-      phone,
-      role: "customer",
-      userData: pendingUserData,
-    });
+    const originalText = submitBtn ? submitBtn.textContent : "Create Customer Account";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Sending verification code...';
+    }
+
+    try {
+      await showOtpScreen({
+        purpose: "register",
+        email,
+        phone,
+        role: "customer",
+        userData: pendingUserData,
+      });
+    } catch (err) {
+      showFieldError(emailEl, err.message || "Could not send verification code. Please try again.");
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
+    }
   });
 
   // ── Worker Registration ───────────────────────────────────────────────────
-  workerRegisterForm?.addEventListener("submit", (e) => {
+  workerRegisterForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const nameEl     = document.getElementById("workerNameInput");
     const emailEl    = document.getElementById("workerEmail");
@@ -694,6 +763,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const areaEl     = document.getElementById("workerArea");
     const priceEl    = document.getElementById("workerPrice");
     const skillsEl   = document.getElementById("workerSkills");
+    const submitBtn  = workerRegisterForm.querySelector('button[type="submit"]');
 
     [nameEl, emailEl, phoneEl, passwordEl, priceEl, areaEl].forEach(clearFieldError);
 
@@ -706,17 +776,19 @@ document.addEventListener("DOMContentLoaded", () => {
       { el: priceEl,    msg: "Please enter your visit charge (₹)." },
     ])) return;
 
-    if (passwordEl && passwordEl.value.length < 6) {
-      showFieldError(passwordEl, "Password must be at least 6 characters.");
-      return;
-    }
-
     const email = emailEl.value.trim().toLowerCase();
     const phone = phoneEl.value.trim();
 
-    const users = window.Storage.getUsers();
-    if (users.find((u) => u.email.toLowerCase() === email)) {
-      showFieldError(emailEl, "An account with this email already exists.");
+    if (!isValidEmail(email)) {
+      showFieldError(emailEl, "Please enter a valid email address.");
+      return;
+    }
+    if (!isValidPhone(phone)) {
+      showFieldError(phoneEl, "Please enter a valid 10-digit phone number.");
+      return;
+    }
+    if (passwordEl && passwordEl.value.length < 6) {
+      showFieldError(passwordEl, "Password must be at least 6 characters.");
       return;
     }
 
@@ -734,12 +806,27 @@ document.addEventListener("DOMContentLoaded", () => {
       skills:     skillsEl?.value || "",
     };
 
-    showOtpScreen({
-      purpose: "register",
-      email,
-      phone,
-      role: "worker",
-      userData: pendingUserData,
-    });
+    const originalText = submitBtn ? submitBtn.textContent : "Submit Worker Application";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Sending verification code...';
+    }
+
+    try {
+      await showOtpScreen({
+        purpose: "register",
+        email,
+        phone,
+        role: "worker",
+        userData: pendingUserData,
+      });
+    } catch (err) {
+      showFieldError(emailEl, err.message || "Could not send verification code. Please try again.");
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
+    }
   });
 });

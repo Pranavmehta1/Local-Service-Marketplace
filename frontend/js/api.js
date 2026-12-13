@@ -44,7 +44,7 @@ const LocalFixAPI = (() => {
     }
   };
 
-  const request = async (path, { method = 'GET', body, auth = true, timeoutMs = 15000 } = {}) => {
+  const request = async (path, { method = 'GET', body, auth = true, timeoutMs = 45000 } = {}) => {
     const headers = { 'Content-Type': 'application/json' };
     const token = getToken();
     if (auth && token) headers.Authorization = `Bearer ${token}`;
@@ -110,6 +110,8 @@ const LocalFixAPI = (() => {
       const err = new Error(data.message || `Request failed with status ${res.status}`);
       err.status = res.status;
       err.code = data.code;
+      err.cooldownRemaining = data.cooldownRemaining;
+      err.attemptsRemaining = data.attemptsRemaining;
       throw err;
     }
     return data;

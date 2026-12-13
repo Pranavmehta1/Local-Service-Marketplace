@@ -2,6 +2,42 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Worker = require('../models/Worker');
 
+const OTP_SECRET = process.env.OTP_SECRET || process.env.JWT_SECRET || 'localfix-otp-secret-salt';
+const usedVerificationTokens = new Set();
+
+/**
+ * Enforce OTP verification before direct registration endpoints succeed.
+ * Prevents bypassing email OTP verification via direct API calls.
+ */
+function verifySignupOtpToken(token, email) {
+  if (!token || typeof token !== 'string') {
+    return { ok: false, message: 'Email verification is required before creating an account. Please complete OTP verification first.' };
+  }
+  try {
+    const decoded = jwt.verify(token, OTP_SECRET);
+    if (!decoded || decoded.verified !== true || decoded.purpose !== 'register') {
+      return { ok: false, message: 'Invalid verification token. Please verify your email with OTP again.' };
+    }
+    const tokenEmail = (decoded.email || decoded.identifier || '').trim().toLowerCase();
+    if (decoded.identifierType === 'email' && tokenEmail !== email) {
+      return { ok: false, message: 'Verification token does not match the submitted email address.' };
+    }
+    if (decoded.jti && usedVerificationTokens.has(decoded.jti)) {
+      return { ok: false, message: 'This verification session has already been used. Please request a new OTP.' };
+    }
+    return { ok: true, decoded };
+  } catch (err) {
+    return { ok: false, message: 'Verification session expired or invalid. Please verify your email again.' };
+  }
+}
+
+function markSignupTokenUsed(decoded) {
+  if (decoded && decoded.jti) {
+    if (usedVerificationTokens.size > 5000) usedVerificationTokens.clear();
+    usedVerificationTokens.add(decoded.jti);
+  }
+}
+
 const signToken = (user) =>
   jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
@@ -28,9 +64,15 @@ const registerCustomer = async (req, res, next) => {
     const phone = (req.body.phone || '').trim();
     const password = req.body.password;
     const location = (req.body.location || req.body.area || req.body.city || 'Model Town, Ludhiana').trim();
+    const verificationToken = req.body.verificationToken;
 
     if (!name || !email || !phone || !password) {
       return res.status(400).json({ message: 'All fields are required' });
+    }
+
+    const tokenCheck = verifySignupOtpToken(verificationToken, email);
+    if (!tokenCheck.ok) {
+      return res.status(403).json({ message: tokenCheck.message, verificationRequired: true });
     }
 
     let existing = await User.findOne({ email });
@@ -61,6 +103,7 @@ const registerCustomer = async (req, res, next) => {
       });
     }
 
+    markSignupTokenUsed(tokenCheck.decoded);
     res.status(201).json({ token: signToken(user), user: sanitize(user) });
   } catch (err) {
     next(err);
@@ -83,9 +126,15 @@ const registerWorker = async (req, res, next) => {
       : (req.body.price != null ? Number(req.body.price) : 200);
     const skills = req.body.skills || '';
     const workingHours = req.body.workingHours;
+    const verificationToken = req.body.verificationToken;
 
     if (!name || !email || !phone || !password) {
       return res.status(400).json({ message: 'Missing required worker fields' });
+    }
+
+    const tokenCheck = verifySignupOtpToken(verificationToken, email);
+    if (!tokenCheck.ok) {
+      return res.status(403).json({ message: tokenCheck.message, verificationRequired: true });
     }
 
     let existing = await User.findOne({ email });
@@ -142,6 +191,7 @@ const registerWorker = async (req, res, next) => {
       });
     }
 
+    markSignupTokenUsed(tokenCheck.decoded);
     res.status(201).json({
       token: signToken(user),
       user: sanitize(user),

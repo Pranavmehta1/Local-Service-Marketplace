@@ -11,6 +11,18 @@ const OTP_EXPIRY_MINUTES = Number(process.env.OTP_EXPIRE_MINUTES) || 5;
 const OTP_COOLDOWN_SECONDS = Number(process.env.OTP_COOLDOWN_SECONDS) || 60;
 const MAX_ATTEMPTS = 5;
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const inFlightSendKeys = new Set();
+
+function isValidEmail(email) {
+  return typeof email === 'string' && EMAIL_REGEX.test(email.trim());
+}
+
+function isValidPhone(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return digits.length >= 10 && digits.length <= 15;
+}
+
 /**
  * Hash an OTP with server-side secret
  * Always treats OTP as 6-character zero-padded string and lowercase identifier
@@ -60,23 +72,41 @@ const sanitizeUser = (user) => ({
  * Body: { identifier, type: 'email'|'phone', purpose: 'login'|'register', role?: 'customer'|'worker' }
  */
 const sendOtp = async (req, res, next) => {
+  let lockKey = null;
   try {
-    const { identifier: rawIdentifier, type = 'email', purpose = 'login', role } = req.body;
+    const { identifier: rawIdentifier, type = 'email', purpose: rawPurpose = 'login', role, email: extraEmail } = req.body;
 
     if (!rawIdentifier) {
       return res.status(400).json({ message: 'Email address or phone number is required' });
     }
 
+    const purpose = rawPurpose === 'register' ? 'register' : 'login';
     const identifierType = type === 'phone' ? 'phone' : 'email';
+
+    if (identifierType === 'email' && !isValidEmail(rawIdentifier)) {
+      return res.status(400).json({ message: 'Please enter a valid email address.' });
+    }
+    if (identifierType === 'phone' && !isValidPhone(rawIdentifier)) {
+      return res.status(400).json({ message: 'Please enter a valid 10-digit phone number.' });
+    }
+
     const identifier = identifierType === 'email'
       ? rawIdentifier.trim().toLowerCase()
       : normalizePhoneNumber(rawIdentifier);
+
+    lockKey = `${identifier}:${purpose}`;
+    if (inFlightSendKeys.has(lockKey)) {
+      return res.status(429).json({
+        message: 'A verification code request is already in progress. Please wait a moment.',
+      });
+    }
+    inFlightSendKeys.add(lockKey);
 
     let user = null;
 
     // Check account status if logging in
     if (purpose === 'login') {
-      const query = identifierType === 'email' ? { email: identifier } : { phone: identifier };
+      const query = identifierType === 'email' ? { email: identifier } : { phone: { $in: [rawIdentifier.trim(), identifier] } };
       user = await User.findOne(query);
 
       if (!user) {
@@ -95,17 +125,27 @@ const sendOtp = async (req, res, next) => {
         });
       }
     } else if (purpose === 'register') {
-      // Check if user is already registered and verified
-      const existingUser = await User.findOne({ email: identifier });
+      // Check if user is already registered and verified (check both email and phone properly)
+      let existingUser = null;
+      if (identifierType === 'email') {
+        existingUser = await User.findOne({ email: identifier });
+      } else {
+        const checks = [{ phone: rawIdentifier.trim() }, { phone: identifier }];
+        if (extraEmail && isValidEmail(extraEmail)) {
+          checks.push({ email: extraEmail.trim().toLowerCase() });
+        }
+        existingUser = await User.findOne({ $or: checks });
+      }
+
       if (existingUser && existingUser.isVerified) {
         return res.status(409).json({
-          message: 'An account with this email is already registered and verified. Please sign in.',
+          message: 'An account with this email or phone is already registered and verified. Please sign in.',
         });
       }
     }
 
-    // Rate Limiting & Cooldown check
-    const existingOtp = await Otp.findOne({ identifier, purpose });
+    // Rate Limiting & Cooldown check against the newest challenge
+    const existingOtp = await Otp.findOne({ identifier, purpose }).sort({ createdAt: -1 });
     const now = new Date();
 
     if (existingOtp && existingOtp.resendAvailableAt > now) {
@@ -114,11 +154,6 @@ const sendOtp = async (req, res, next) => {
         message: `Please wait ${waitSeconds} seconds before requesting a new verification code.`,
         cooldownRemaining: waitSeconds,
       });
-    }
-
-    // Invalidate prior challenge for this identifier + purpose
-    if (existingOtp) {
-      await Otp.deleteOne({ _id: existingOtp._id });
     }
 
     // Generate secure 6-digit OTP
@@ -158,7 +193,8 @@ const sendOtp = async (req, res, next) => {
       });
     }
 
-    // Save challenge in DB only after successful delivery
+    // Invalidate ALL prior challenges for this identifier + purpose, then persist the new one
+    await Otp.deleteMany({ identifier, purpose });
     await Otp.create({
       identifier,
       identifierType,
@@ -181,6 +217,8 @@ const sendOtp = async (req, res, next) => {
     });
   } catch (err) {
     next(err);
+  } finally {
+    if (lockKey) inFlightSendKeys.delete(lockKey);
   }
 };
 
@@ -190,22 +228,24 @@ const sendOtp = async (req, res, next) => {
  */
 const verifyOtp = async (req, res, next) => {
   try {
-    const { identifier: rawIdentifier, otp, purpose = 'login', type = 'email', userData } = req.body;
+    const { identifier: rawIdentifier, otp, purpose: rawPurpose = 'login', type = 'email', userData } = req.body;
 
-    if (!rawIdentifier || !otp) {
+    if (!rawIdentifier || otp === undefined || otp === null || String(otp).trim() === '') {
       return res.status(400).json({ message: 'Identifier and 6-digit OTP code are required' });
     }
 
-    const cleanOtp = String(otp).trim().padStart(6, '0');
-    if (!/^\d{6}$/.test(cleanOtp)) {
+    const rawOtpStr = String(otp).trim();
+    if (!/^\d{6}$/.test(rawOtpStr)) {
       return res.status(400).json({ message: 'Invalid format. OTP must be exactly 6 digits.' });
     }
+    const cleanOtp = rawOtpStr;
 
+    const purpose = rawPurpose === 'register' ? 'register' : 'login';
     const identifier = type === 'phone'
       ? normalizePhoneNumber(rawIdentifier)
       : rawIdentifier.trim().toLowerCase();
 
-    const challenge = await Otp.findOne({ identifier, purpose });
+    const challenge = await Otp.findOne({ identifier, purpose }).sort({ createdAt: -1 });
     const now = new Date();
 
     if (!challenge) {
@@ -214,15 +254,15 @@ const verifyOtp = async (req, res, next) => {
       });
     }
 
-    if (challenge.expiresAt < now) {
-      await Otp.deleteOne({ _id: challenge._id });
+    if (challenge.expiresAt <= now) {
+      await Otp.deleteMany({ identifier, purpose });
       return res.status(400).json({
         message: 'Verification code has expired. Please request a new code.',
       });
     }
 
     if (challenge.attempts >= challenge.maxAttempts) {
-      await Otp.deleteOne({ _id: challenge._id });
+      await Otp.deleteMany({ identifier, purpose });
       return res.status(429).json({
         message: 'Too many incorrect attempts. This code has been invalidated for security. Please request a new code.',
       });
@@ -241,12 +281,16 @@ const verifyOtp = async (req, res, next) => {
     }
 
     if (!isMatch) {
-      challenge.attempts += 1;
-      await challenge.save();
-      const remaining = challenge.maxAttempts - challenge.attempts;
+      const updated = await Otp.findByIdAndUpdate(
+        challenge._id,
+        { $inc: { attempts: 1 } },
+        { new: true }
+      );
+      const attemptsUsed = updated ? updated.attempts : challenge.attempts + 1;
+      const remaining = challenge.maxAttempts - attemptsUsed;
 
       if (remaining <= 0) {
-        await Otp.deleteOne({ _id: challenge._id });
+        await Otp.deleteMany({ identifier, purpose });
         return res.status(429).json({
           message: 'Too many incorrect attempts. This code has been invalidated. Please request a new code.',
           attemptsRemaining: 0,
@@ -261,7 +305,9 @@ const verifyOtp = async (req, res, next) => {
 
     // ── Handle Login verification: complete session ─────────────────────────
     if (purpose === 'login') {
-      const query = challenge.identifierType === 'email' ? { email: identifier } : { phone: identifier };
+      const query = challenge.identifierType === 'email'
+        ? { email: identifier }
+        : { phone: { $in: [rawIdentifier.trim(), identifier] } };
       const user = await User.findOne(query);
 
       if (!user) {
@@ -274,7 +320,7 @@ const verifyOtp = async (req, res, next) => {
       await user.save();
 
       // Invalidate OTP challenge only after user is updated successfully
-      await Otp.deleteOne({ _id: challenge._id });
+      await Otp.deleteMany({ identifier, purpose });
 
       const token = signToken(user);
       return res.json({
@@ -289,24 +335,41 @@ const verifyOtp = async (req, res, next) => {
     // ── Handle Register verification ────────────────────────────────────────
     let finalUser = null;
     let finalToken = null;
+    let createdNewUser = false;
 
     if (userData) {
       const role = userData.role === 'worker' ? 'worker' : 'customer';
       const name = (userData.name || '').trim();
-      const email = identifier;
-      const phone = (userData.phone || '').trim();
-      const password = userData.password || 'password123';
+      const email = challenge.identifierType === 'email'
+        ? identifier
+        : (userData.email || '').trim().toLowerCase();
+      const phone = (userData.phone || (challenge.identifierType === 'phone' ? rawIdentifier : '')).trim();
+      const password = userData.password || '';
       const location = (userData.location || userData.serviceArea || userData.area || 'Model Town, Ludhiana').trim();
 
+      if (!name || !isValidEmail(email) || !isValidPhone(phone) || password.length < 6) {
+        return res.status(400).json({
+          message: 'Valid full name, email, phone number, and password (min 6 characters) are required.',
+        });
+      }
+
       let existing = await User.findOne({ email });
+      if (existing && existing.isVerified) {
+        await Otp.deleteMany({ identifier, purpose });
+        return res.status(409).json({
+          message: 'An account with this email is already registered and verified. Please sign in.',
+        });
+      }
+
       if (existing) {
-        existing.name = name || existing.name;
-        existing.phone = phone || existing.phone;
+        existing.name = name;
+        existing.phone = phone;
         existing.password = password;
         existing.location = location;
         existing.role = role;
         existing.isVerified = true;
-        existing.isEmailVerified = true;
+        if (challenge.identifierType === 'email') existing.isEmailVerified = true;
+        if (challenge.identifierType === 'phone') existing.isPhoneVerified = true;
         finalUser = await existing.save();
       } else {
         finalUser = await User.create({
@@ -317,47 +380,60 @@ const verifyOtp = async (req, res, next) => {
           location,
           role,
           isVerified: true,
-          isEmailVerified: true,
+          isEmailVerified: challenge.identifierType === 'email',
+          isPhoneVerified: challenge.identifierType === 'phone',
         });
+        createdNewUser = true;
       }
 
       if (role === 'worker') {
-        const serviceCategory = userData.serviceCategory || userData.category || 'electrician';
-        const serviceArea = userData.serviceArea || userData.area || location;
-        const experience = Number(userData.experience) || 1;
-        const startingPrice = userData.startingPrice != null
-          ? Number(userData.startingPrice)
-          : (userData.price != null ? Number(userData.price) : 200);
+        const allowedCategories = Worker.SERVICE_CATEGORIES || [
+          'electrician', 'plumber', 'ac_repair', 'ro_repair', 'carpenter', 'cleaning', 'appliance_repair',
+        ];
+        const rawCategory = userData.serviceCategory || userData.category || 'electrician';
+        const serviceCategory = allowedCategories.includes(rawCategory) ? rawCategory : 'electrician';
+        const serviceArea = (userData.serviceArea || userData.area || location).trim();
+        const experience = Math.max(0, Number(userData.experience) || 1);
+        const startingPrice = userData.startingPrice != null && userData.startingPrice !== ''
+          ? Math.max(0, Number(userData.startingPrice))
+          : (userData.price != null && userData.price !== '' ? Math.max(0, Number(userData.price)) : 200);
         const skills = Array.isArray(userData.skills)
           ? userData.skills
           : String(userData.skills || '').split(',').map((s) => s.trim()).filter(Boolean);
 
-        let worker = await Worker.findOne({ userId: finalUser._id });
-        if (worker) {
-          worker.serviceCategory = serviceCategory;
-          worker.experience = experience;
-          worker.skills = skills;
-          worker.serviceArea = serviceArea;
-          worker.pricing = { startingPrice };
-          await worker.save();
-        } else {
-          await Worker.create({
-            userId: finalUser._id,
-            serviceCategory,
-            experience,
-            skills,
-            serviceArea,
-            pricing: { startingPrice },
-            verificationStatus: 'pending',
-          });
+        try {
+          let worker = await Worker.findOne({ userId: finalUser._id });
+          if (worker) {
+            worker.serviceCategory = serviceCategory;
+            worker.experience = experience;
+            worker.skills = skills;
+            worker.serviceArea = serviceArea;
+            worker.pricing = { startingPrice };
+            await worker.save();
+          } else {
+            await Worker.create({
+              userId: finalUser._id,
+              serviceCategory,
+              experience,
+              skills,
+              serviceArea,
+              pricing: { startingPrice },
+              verificationStatus: 'pending',
+            });
+          }
+        } catch (workerErr) {
+          if (createdNewUser && finalUser && finalUser._id) {
+            await User.deleteOne({ _id: finalUser._id }).catch(() => {});
+          }
+          throw workerErr;
         }
       }
 
       finalToken = signToken(finalUser);
     }
 
-    // Invalidate OTP challenge only after registration succeeds
-    await Otp.deleteOne({ _id: challenge._id });
+    // Invalidate OTP challenge strictly after registration succeeds (single-use guarantee)
+    await Otp.deleteMany({ identifier, purpose });
 
     if (finalUser && finalToken) {
       return res.json({
@@ -370,7 +446,14 @@ const verifyOtp = async (req, res, next) => {
     }
 
     const verificationToken = jwt.sign(
-      { identifier, identifierType: challenge.identifierType, verified: true },
+      {
+        identifier,
+        email: challenge.identifierType === 'email' ? identifier : undefined,
+        identifierType: challenge.identifierType,
+        purpose: 'register',
+        verified: true,
+        jti: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(16).toString('hex'),
+      },
       OTP_SECRET,
       { expiresIn: '15m' }
     );

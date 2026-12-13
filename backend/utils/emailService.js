@@ -22,7 +22,7 @@ function getSmtpConfig() {
   if (isGmail && !host) {
     host = 'smtp.gmail.com';
     port = port || 465;
-    secure = port === 465;
+    secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465;
   }
 
   return { user, pass, host, port: port || 587, secure, isGmail };
@@ -118,16 +118,25 @@ This is an automated account-security email from LocalFix.`;
 }
 
 /**
- * Build Nodemailer Transporter
+ * Build Nodemailer Transporter with explicit timeouts and IPv4 forcing
+ * to prevent cloud hosts from hanging indefinitely on blocked SMTP ports.
  */
 function createSmtpTransporter() {
   const { user, pass, host, port, secure, isGmail } = getSmtpConfig();
   if (!user || !pass) return null;
 
-  if (isGmail) {
+  const timeoutOpts = {
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 12000,
+    family: 4,
+  };
+
+  if (isGmail && host === 'smtp.gmail.com' && port === 465) {
     return nodemailer.createTransport({
       service: 'gmail',
       auth: { user, pass },
+      ...timeoutOpts,
     });
   }
 
@@ -136,19 +145,39 @@ function createSmtpTransporter() {
     port,
     secure,
     auth: { user, pass },
+    ...timeoutOpts,
   });
+}
+
+/**
+ * Resolve sender name & email safely
+ */
+function resolveSenderInfo() {
+  const { user } = getSmtpConfig();
+  const rawFrom = (process.env.EMAIL_FROM || '').trim();
+  const match = rawFrom.match(/^(?:"?([^"<]+)"?\s*)?<([^>]+)>$/);
+  if (match) {
+    return {
+      name: (match[1] || 'LocalFix').trim(),
+      email: (user || match[2]).trim(),
+    };
+  }
+  return {
+    name: 'LocalFix',
+    email: (user || rawFrom || 'fixxlocal@gmail.com').trim(),
+  };
 }
 
 /**
  * Send email using SMTP
  */
 async function sendViaSmtp({ to, subject, html, text }) {
-  const { user } = getSmtpConfig();
+  const { name, email: senderEmail } = resolveSenderInfo();
   const transporter = createSmtpTransporter();
   if (!transporter) return false;
 
   // Ensure From matches authenticated address to avoid spam rejection
-  const senderAddress = `"LocalFix" <${user}>`;
+  const senderAddress = `"${name}" <${senderEmail}>`;
 
   const mailOptions = {
     from: senderAddress,
@@ -156,7 +185,7 @@ async function sendViaSmtp({ to, subject, html, text }) {
     subject,
     text,
     html,
-    replyTo: user,
+    replyTo: senderEmail,
     headers: {
       'X-Priority': '1',
       'X-Auto-Response-Suppress': 'OOF, AutoReply',
@@ -174,12 +203,97 @@ async function sendViaSmtp({ to, subject, html, text }) {
       customErr.code = 'SMTP_AUTH_FAILED';
       throw customErr;
     }
+    if (['ETIMEDOUT', 'ECONNREFUSED', 'ESOCKET', 'ENETUNREACH', 'ECONNRESET'].includes(err.code) || /timeout/i.test(err.message)) {
+      const timeoutErr = new Error(
+        'SMTP connection timed out or was blocked by the hosting network. Configure BREVO_API_KEY or RESEND_API_KEY (HTTPS port 443) for cloud email delivery.'
+      );
+      timeoutErr.code = 'SMTP_TIMEOUT_OR_BLOCKED';
+      throw timeoutErr;
+    }
     throw err;
   }
 }
 
 /**
+ * Send email via Brevo HTTP REST API (HTTPS Port 443 — bypasses SMTP port blocks)
+ */
+async function sendViaBrevo({ to, subject, html, text }) {
+  const apiKey = (process.env.BREVO_API_KEY || '').trim();
+  if (!apiKey) return false;
+
+  const sender = resolveSenderInfo();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+
+  try {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': apiKey,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: sender.name, email: sender.email },
+        to: [{ email: to }],
+        replyTo: { email: sender.email, name: sender.name },
+        subject,
+        htmlContent: html,
+        textContent: text,
+      }),
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.message || `Brevo delivery failed with status ${res.status}`);
+    }
+    return { provider: 'brevo', messageId: data.messageId };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Send email via Resend HTTP REST API (HTTPS Port 443 — bypasses SMTP port blocks)
+ */
+async function sendViaResend({ to, subject, html, text }) {
+  const apiKey = (process.env.RESEND_API_KEY || '').trim();
+  if (!apiKey) return false;
+
+  const sender = resolveSenderInfo();
+  const fromHeader = process.env.RESEND_FROM || process.env.EMAIL_FROM || `"${sender.name}" <${sender.email}>`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromHeader,
+        to: [to],
+        subject,
+        html,
+        text,
+      }),
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || 'Resend delivery failed');
+    return { provider: 'resend', id: data.id };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Main sendOtpEmail dispatcher
+ * - Supports Brevo/Resend HTTPS APIs (port 443) and Gmail/Custom SMTP.
+ * - On cloud environments (like Render Free Tier where outbound SMTP ports 465/587 are blocked),
+ *   prefers HTTPS API if configured and falls back gracefully between providers.
  */
 async function sendOtpEmail({ email, otp, expiryMinutes = 5, purpose = 'login' }) {
   const subject = 'Your LocalFix verification code';
@@ -187,32 +301,51 @@ async function sendOtpEmail({ email, otp, expiryMinutes = 5, purpose = 'login' }
   const text = generateOtpPlainText({ otp, expiryMinutes });
 
   const { user, pass } = getSmtpConfig();
-  if (user && pass) {
-    return await sendViaSmtp({ to: email, subject, html, text });
+  const hasSmtp = Boolean(user && pass);
+  const hasBrevo = Boolean((process.env.BREVO_API_KEY || '').trim());
+  const hasResend = Boolean((process.env.RESEND_API_KEY || '').trim());
+  const preferHttps = Boolean(
+    process.env.EMAIL_PROVIDER === 'brevo' ||
+    process.env.EMAIL_PROVIDER === 'resend' ||
+    process.env.RENDER === 'true' ||
+    process.env.NODE_ENV === 'production'
+  );
+
+  // If running in cloud production and an HTTPS provider is configured, use Port 443 first
+  if (preferHttps && (hasBrevo || hasResend)) {
+    if (hasBrevo) {
+      try {
+        return await sendViaBrevo({ to: email, subject, html, text });
+      } catch (err) {
+        if (!hasResend && !hasSmtp) throw err;
+      }
+    }
+    if (hasResend) {
+      try {
+        return await sendViaResend({ to: email, subject, html, text });
+      } catch (err) {
+        if (!hasSmtp) throw err;
+      }
+    }
   }
 
-  if (process.env.RESEND_API_KEY) {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: process.env.EMAIL_FROM || `"LocalFix" <fixxlocal@gmail.com>`,
-        to: [email],
-        subject,
-        html,
-        text,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || `Resend delivery failed`);
-    return { provider: 'resend', id: data.id };
+  // Try SMTP (works natively on localhost and paid cloud servers)
+  if (hasSmtp) {
+    try {
+      return await sendViaSmtp({ to: email, subject, html, text });
+    } catch (smtpErr) {
+      // Automatically fall back to HTTPS email APIs if SMTP is blocked/timed out
+      if (hasBrevo) return await sendViaBrevo({ to: email, subject, html, text });
+      if (hasResend) return await sendViaResend({ to: email, subject, html, text });
+      throw smtpErr;
+    }
   }
+
+  if (hasBrevo) return await sendViaBrevo({ to: email, subject, html, text });
+  if (hasResend) return await sendViaResend({ to: email, subject, html, text });
 
   const error = new Error(
-    'Email delivery service is not configured. Please add SMTP_USER and SMTP_APP_PASSWORD to backend/.env.'
+    'Email delivery service is not configured. Please add SMTP_USER and SMTP_APP_PASSWORD (or BREVO_API_KEY / RESEND_API_KEY) to environment variables.'
   );
   error.code = 'EMAIL_NOT_CONFIGURED';
   throw error;
