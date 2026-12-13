@@ -21,41 +21,36 @@ async function main() {
   console.log('======================================================\n');
 
   const { user, host, port, secure, isGmail } = getSmtpConfig();
+  const hasBrevo = Boolean((process.env.BREVO_API_KEY || '').trim());
+  const hasResend = Boolean((process.env.RESEND_API_KEY || '').trim());
 
   console.log('🔍 Checking Environment Configuration:');
-  console.log(`   - SMTP User:     ${user ? user : '❌ NOT CONFIGURED'}`);
-  console.log(`   - SMTP Password: ${process.env.SMTP_APP_PASSWORD || process.env.SMTP_PASS ? '✅ SET (Hidden for security)' : '❌ NOT CONFIGURED'}`);
-  console.log(`   - SMTP Host:     ${host || (isGmail ? 'smtp.gmail.com' : 'Default')}`);
-  console.log(`   - SMTP Port:     ${port}`);
-  console.log(`   - SSL/Secure:    ${secure ? 'Yes (465)' : 'No/TLS (587)'}`);
-  console.log(`   - Email From:    ${process.env.EMAIL_FROM || (user ? `LocalFix <${user}>` : 'Not set')}`);
+  console.log(`   - Brevo HTTPS API: ${hasBrevo ? '✅ SET (Primary on Cloud/Render)' : '⚪ Not set'}`);
+  console.log(`   - Resend API:      ${hasResend ? '✅ SET' : '⚪ Not set'}`);
+  console.log(`   - SMTP User:       ${user ? user : '❌ NOT CONFIGURED'}`);
+  console.log(`   - SMTP Password:   ${process.env.SMTP_APP_PASSWORD || process.env.SMTP_PASS ? '✅ SET (Hidden for security)' : '❌ NOT CONFIGURED'}`);
+  console.log(`   - SMTP Host:       ${host || (isGmail ? 'smtp.gmail.com' : 'Default')}`);
+  console.log(`   - SMTP Port:       ${port}`);
+  console.log(`   - SSL/Secure:      ${secure ? 'Yes (465)' : 'No/TLS (587)'}`);
+  console.log(`   - Email From:      ${process.env.EMAIL_FROM || (user ? `LocalFix <${user}>` : 'Not set')}`);
 
-  if (!user || (!process.env.SMTP_APP_PASSWORD && !process.env.SMTP_PASS && !process.env.RESEND_API_KEY)) {
+  if (!hasBrevo && !hasResend && (!user || (!process.env.SMTP_APP_PASSWORD && !process.env.SMTP_PASS))) {
     console.error('\n❌ Email credentials are not configured in backend/.env.');
     console.error('\n📝 Required Setup Steps:');
-    console.error('   1. Create or open localfix/backend/.env');
-    console.error('   2. Set your official email address:');
-    console.error('      SMTP_USER=fixxlocal@gmail.com');
-    console.error('   3. Set your 16-character Google App Password:');
-    console.error('      SMTP_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx');
+    console.error('   1. Set BREVO_API_KEY=<your-brevo-api-v3-key> (Recommended for Render/Cloud HTTPS Port 443)');
+    console.error('   2. Set EMAIL_FROM=LocalFix <fixxlocal@gmail.com>');
     console.error('\nThen re-run: node test-email.js recipient@example.com\n');
     process.exit(1);
   }
 
-  console.log('\n🔌 Testing SMTP Server Connection...');
+  console.log('\n🔌 Testing Email Provider Connection...');
   const verifyResult = await verifyEmailConfig();
   if (!verifyResult.ok) {
-    console.error(`❌ SMTP Connection Failed: ${verifyResult.error}`);
-    console.error('\n💡 Troubleshooting Tip:');
-    if (isGmail) {
-      console.error('   - Ensure 2-Step Verification is turned ON on your Google Account.');
-      console.error('   - Generate a 16-character "App Password" at https://myaccount.google.com/apppasswords.');
-      console.error('   - Do NOT use your normal Google login password.');
-    }
+    console.error(`❌ Provider Check Failed (${verifyResult.provider || 'unknown'}): ${verifyResult.error}`);
     process.exit(1);
   }
 
-  console.log('✅ SMTP Connection & Authentication Successful!\n');
+  console.log(`✅ Email Provider Connection & Authentication Successful (${verifyResult.provider})!\n`);
 
   const recipient = process.argv[2];
   if (!recipient) {

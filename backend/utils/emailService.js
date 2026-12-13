@@ -245,9 +245,22 @@ async function sendViaBrevo({ to, subject, html, text }) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.message || `Brevo delivery failed with status ${res.status}`);
+      const err = new Error(
+        res.status === 401
+          ? 'Brevo API authentication failed. Please verify BREVO_API_KEY in environment variables.'
+          : data.message || `Brevo delivery failed with status ${res.status}`
+      );
+      err.code = res.status === 401 ? 'EMAIL_AUTH_FAILED' : 'EMAIL_DELIVERY_FAILED';
+      throw err;
     }
     return { provider: 'brevo', messageId: data.messageId };
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      const timeoutErr = new Error('Brevo email API request timed out.');
+      timeoutErr.code = 'EMAIL_TIMEOUT';
+      throw timeoutErr;
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }
@@ -282,8 +295,23 @@ async function sendViaResend({ to, subject, html, text }) {
       signal: controller.signal,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || 'Resend delivery failed');
+    if (!res.ok) {
+      const err = new Error(
+        res.status === 401 || res.status === 403
+          ? (data.message || 'Resend API authentication or sender domain verification failed. Check RESEND_API_KEY and RESEND_FROM.')
+          : data.message || `Resend delivery failed with status ${res.status}`
+      );
+      err.code = res.status === 401 ? 'EMAIL_AUTH_FAILED' : 'EMAIL_DELIVERY_FAILED';
+      throw err;
+    }
     return { provider: 'resend', id: data.id };
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      const timeoutErr = new Error('Resend email API request timed out.');
+      timeoutErr.code = 'EMAIL_TIMEOUT';
+      throw timeoutErr;
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }
@@ -291,9 +319,9 @@ async function sendViaResend({ to, subject, html, text }) {
 
 /**
  * Main sendOtpEmail dispatcher
- * - Supports Brevo/Resend HTTPS APIs (port 443) and Gmail/Custom SMTP.
- * - On cloud environments (like Render Free Tier where outbound SMTP ports 465/587 are blocked),
- *   prefers HTTPS API if configured and falls back gracefully between providers.
+ * - Prioritizes HTTPS Email APIs (Brevo / Resend over Port 443) whenever configured,
+ *   bypassing cloud hosts (such as Render Free Tier) that block outbound SMTP ports 25/465/587.
+ * - Falls back to SMTP only if no HTTPS API provider is configured (e.g. local dev).
  */
 async function sendOtpEmail({ email, otp, expiryMinutes = 5, purpose = 'login' }) {
   const subject = 'Your LocalFix verification code';
@@ -304,57 +332,72 @@ async function sendOtpEmail({ email, otp, expiryMinutes = 5, purpose = 'login' }
   const hasSmtp = Boolean(user && pass);
   const hasBrevo = Boolean((process.env.BREVO_API_KEY || '').trim());
   const hasResend = Boolean((process.env.RESEND_API_KEY || '').trim());
-  const preferHttps = Boolean(
-    process.env.EMAIL_PROVIDER === 'brevo' ||
-    process.env.EMAIL_PROVIDER === 'resend' ||
-    process.env.RENDER === 'true' ||
-    process.env.NODE_ENV === 'production'
-  );
+  const forcedProvider = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
 
-  // If running in cloud production and an HTTPS provider is configured, use Port 443 first
-  if (preferHttps && (hasBrevo || hasResend)) {
-    if (hasBrevo) {
-      try {
-        return await sendViaBrevo({ to: email, subject, html, text });
-      } catch (err) {
-        if (!hasResend && !hasSmtp) throw err;
-      }
-    }
-    if (hasResend) {
-      try {
-        return await sendViaResend({ to: email, subject, html, text });
-      } catch (err) {
-        if (!hasSmtp) throw err;
-      }
-    }
+  // Respect explicit EMAIL_PROVIDER override if provided
+  if (forcedProvider === 'resend' && hasResend) {
+    return await sendViaResend({ to: email, subject, html, text });
+  }
+  if (forcedProvider === 'brevo' && hasBrevo) {
+    return await sendViaBrevo({ to: email, subject, html, text });
   }
 
-  // Try SMTP (works natively on localhost and paid cloud servers)
-  if (hasSmtp) {
+  // Always prefer reliable HTTPS REST APIs (Port 443) whenever configured
+  if (hasBrevo) {
     try {
-      return await sendViaSmtp({ to: email, subject, html, text });
-    } catch (smtpErr) {
-      // Automatically fall back to HTTPS email APIs if SMTP is blocked/timed out
-      if (hasBrevo) return await sendViaBrevo({ to: email, subject, html, text });
+      return await sendViaBrevo({ to: email, subject, html, text });
+    } catch (brevoErr) {
       if (hasResend) return await sendViaResend({ to: email, subject, html, text });
-      throw smtpErr;
+      throw brevoErr;
     }
   }
 
-  if (hasBrevo) return await sendViaBrevo({ to: email, subject, html, text });
-  if (hasResend) return await sendViaResend({ to: email, subject, html, text });
+  if (hasResend) {
+    return await sendViaResend({ to: email, subject, html, text });
+  }
+
+  // Local / paid-host SMTP fallback when no HTTPS email API key is present
+  if (hasSmtp) {
+    return await sendViaSmtp({ to: email, subject, html, text });
+  }
 
   const error = new Error(
-    'Email delivery service is not configured. Please add SMTP_USER and SMTP_APP_PASSWORD (or BREVO_API_KEY / RESEND_API_KEY) to environment variables.'
+    'Email delivery service is not configured. Please add BREVO_API_KEY or RESEND_API_KEY (or SMTP credentials for local dev) to environment variables.'
   );
   error.code = 'EMAIL_NOT_CONFIGURED';
   throw error;
 }
 
 async function verifyEmailConfig() {
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+  if (brevoKey) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch('https://api.brevo.com/v3/account', {
+        headers: { 'api-key': brevoKey, 'Accept': 'application/json' },
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        return { ok: false, provider: 'brevo', error: data.message || `Brevo API returned status ${res.status}` };
+      }
+      return { ok: true, provider: 'brevo' };
+    } catch (err) {
+      return { ok: false, provider: 'brevo', error: err.message };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  if (resendKey) {
+    return { ok: true, provider: 'resend' };
+  }
+
   const { user, pass } = getSmtpConfig();
   if (!user || !pass) {
-    return { ok: false, error: 'SMTP_USER or SMTP_APP_PASSWORD not set in environment.' };
+    return { ok: false, error: 'BREVO_API_KEY, RESEND_API_KEY, or SMTP credentials not set in environment.' };
   }
   const transporter = createSmtpTransporter();
   if (!transporter) {
@@ -362,9 +405,9 @@ async function verifyEmailConfig() {
   }
   try {
     await transporter.verify();
-    return { ok: true };
+    return { ok: true, provider: 'smtp' };
   } catch (err) {
-    return { ok: false, error: err.message };
+    return { ok: false, provider: 'smtp', error: err.message };
   }
 }
 
