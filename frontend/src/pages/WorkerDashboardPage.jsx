@@ -12,13 +12,16 @@ import { useI18n } from '../context/I18nContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { getServiceName, getTimeGreeting } from '../utils/constants.js';
 import { normalizeBooking } from '../utils/normalizers.js';
+import useDashboardTab from '../hooks/useDashboardTab.js';
+
+const WORKER_TABS = ['overview', 'requests', 'upcoming', 'completed', 'complaints', 'reviews', 'earnings'];
 
 export default function WorkerDashboardPage() {
   const { user, isAuthenticated, updateUser } = useAuth();
   const { lang } = useI18n();
   const { showToast } = useToast();
 
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useDashboardTab(WORKER_TABS, 'overview');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const [available, setAvailable] = useState(user?.available !== false);
@@ -170,7 +173,7 @@ export default function WorkerDashboardPage() {
 
   return (
     <PageTransition>
-      <div className="lf-dashboard-wrap">
+      <div className="lf-dash">
         <DashboardSidebar
           items={sidebarItems}
           activeTab={activeTab}
@@ -179,7 +182,7 @@ export default function WorkerDashboardPage() {
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
 
-        <div className="lf-main-content">
+        <div className="lf-main">
           <DashboardTopbar
             title={`${getTimeGreeting(lang)}, ${(user?.name || 'Technician').split(' ')[0]} 👋`}
             subtitle={`${getServiceName(user?.category || 'electrician', lang)} · ${user?.city || user?.area || 'Local Area'}`}
@@ -228,7 +231,7 @@ export default function WorkerDashboardPage() {
 
                     <div className="row g-4">
                       <div className="col-lg-7">
-                        <div className="lf-dashboard-card p-4 h-100">
+                        <div className="lf-panel p-4 h-100">
                           <div className="d-flex justify-content-between align-items-center mb-3">
                             <h5 className="fw-bold mb-0">Recent Booking Requests</h5>
                             <button type="button" className="btn btn-link btn-sm p-0 text-decoration-none" onClick={() => setActiveTab('requests')}>
@@ -244,7 +247,7 @@ export default function WorkerDashboardPage() {
                       </div>
 
                       <div className="col-lg-5">
-                        <div className="lf-dashboard-card p-4 h-100">
+                        <div className="lf-panel p-4 h-100">
                           <h5 className="fw-bold mb-3">Your Service Rating</h5>
                           <div className="p-4 rounded-4 border text-center mb-4">
                             <div className="display-6 fw-bold mb-1">
@@ -271,28 +274,28 @@ export default function WorkerDashboardPage() {
                 )}
 
                 {activeTab === 'requests' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-3">Incoming Booking Requests</h5>
                     {renderJobList(pendingJobs, 'No pending requests', 'New customer booking requests appear here.')}
                   </div>
                 )}
 
                 {activeTab === 'upcoming' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-3">Active &amp; Accepted Jobs</h5>
                     {renderJobList(activeJobs, 'No active jobs', 'Accept pending booking requests to start jobs.')}
                   </div>
                 )}
 
                 {activeTab === 'completed' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-3">Completed Jobs</h5>
                     {renderJobList(completedJobs, 'No completed jobs yet', 'Completed jobs will appear here with earnings.')}
                   </div>
                 )}
 
                 {activeTab === 'complaints' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-3">Complaints Against Profile</h5>
                     {complaints.length === 0 ? (
                       <EmptyState icon="bi-patch-check" title="Clean record!" subtitle="No customer complaints against your account." />
@@ -319,7 +322,7 @@ export default function WorkerDashboardPage() {
                 )}
 
                 {activeTab === 'reviews' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-3">Customer Ratings &amp; Breakdown</h5>
                     {reviews.length === 0 ? (
                       <EmptyState icon="bi-star" title="No customer reviews yet" subtitle="Completed customer bookings let clients rate your work." />
@@ -341,7 +344,7 @@ export default function WorkerDashboardPage() {
                 )}
 
                 {activeTab === 'earnings' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-3">Earnings Summary (0% Commission)</h5>
                     <div className="row g-3 mb-4">
                       <StatCard icon="bi-currency-rupee" iconClass="bg-success-subtle text-success" value={`₹${totalEarnings}`} label="Total Earned" colClass="col-md-4" />

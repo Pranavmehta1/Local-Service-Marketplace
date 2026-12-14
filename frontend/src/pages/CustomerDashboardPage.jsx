@@ -15,13 +15,16 @@ import { useI18n } from '../context/I18nContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { getServiceName, getTimeGreeting } from '../utils/constants.js';
 import { normalizeBooking } from '../utils/normalizers.js';
+import useDashboardTab from '../hooks/useDashboardTab.js';
+
+const CUSTOMER_TABS = ['overview', 'bookings', 'complaints', 'reviews', 'profile'];
 
 export default function CustomerDashboardPage() {
   const { user, isAuthenticated, updateUser } = useAuth();
   const { lang, t } = useI18n();
   const { showToast } = useToast();
 
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useDashboardTab(CUSTOMER_TABS, 'overview');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [bookingFilter, setBookingFilter] = useState('all');
 
@@ -223,7 +226,7 @@ export default function CustomerDashboardPage() {
 
   return (
     <PageTransition>
-      <div className="lf-dashboard-wrap">
+      <div className="lf-dash">
         <DashboardSidebar
           items={sidebarItems}
           activeTab={activeTab}
@@ -232,7 +235,7 @@ export default function CustomerDashboardPage() {
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
 
-        <div className="lf-main-content">
+        <div className="lf-main">
           <DashboardTopbar
             title={`${getTimeGreeting(lang)}, ${(user?.name || 'Customer').split(' ')[0]}!`}
             subtitle={user?.location || 'LocalFix Customer Account'}
@@ -262,7 +265,7 @@ export default function CustomerDashboardPage() {
                     </div>
 
                     {awaitingConfirm && (
-                      <div className="lf-dashboard-card p-4 border-warning">
+                      <div className="lf-panel p-4 border-warning">
                         <div className="d-flex justify-content-between align-items-center flex-wrap gap-3">
                           <div>
                             <h5 className="fw-bold mb-1">
@@ -285,7 +288,7 @@ export default function CustomerDashboardPage() {
                       </div>
                     )}
 
-                    <div className="lf-dashboard-card p-4">
+                    <div className="lf-panel p-4">
                       <div className="d-flex justify-content-between align-items-center mb-3">
                         <h5 className="fw-bold mb-0">Live Service Tracker</h5>
                         {nextBooking && <StatusBadge status={nextBooking.status} />}
@@ -308,7 +311,7 @@ export default function CustomerDashboardPage() {
                       )}
                     </div>
 
-                    <div className="lf-dashboard-card p-4">
+                    <div className="lf-panel p-4">
                       <div className="d-flex justify-content-between align-items-center mb-3">
                         <h5 className="fw-bold mb-0">Recent Bookings</h5>
                         <button type="button" className="btn btn-link btn-sm p-0 text-decoration-none" onClick={() => setActiveTab('bookings')}>
@@ -344,7 +347,7 @@ export default function CustomerDashboardPage() {
 
                 {/* BOOKINGS TAB */}
                 {activeTab === 'bookings' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
                       <h5 className="fw-bold mb-0">All My Bookings</h5>
                       <div className="d-flex gap-2 flex-wrap">
@@ -417,7 +420,7 @@ export default function CustomerDashboardPage() {
 
                 {/* COMPLAINTS TAB */}
                 {activeTab === 'complaints' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <div className="d-flex justify-content-between align-items-center mb-4">
                       <h5 className="fw-bold mb-0">My Complaints &amp; Support Tickets</h5>
                       <button type="button" className="btn btn-danger btn-sm rounded-pill px-3" onClick={() => setComplaintTarget({})}>
@@ -450,7 +453,7 @@ export default function CustomerDashboardPage() {
 
                 {/* REVIEWS TAB */}
                 {activeTab === 'reviews' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-4">Reviews You Have Written</h5>
                     {reviews.length === 0 ? (
                       <EmptyState icon="bi-star" title="No reviews written yet" subtitle="Complete a booking to rate your service technician." />
@@ -473,7 +476,7 @@ export default function CustomerDashboardPage() {
 
                 {/* PROFILE TAB */}
                 {activeTab === 'profile' && (
-                  <div className="lf-dashboard-card p-4" style={{ maxWidth: '640px' }}>
+                  <div className="lf-panel p-4" style={{ maxWidth: '640px' }}>
                     <h5 className="fw-bold mb-3">Account Profile</h5>
                     <form onSubmit={handleSaveProfile} className="d-grid gap-3">
                       <div>

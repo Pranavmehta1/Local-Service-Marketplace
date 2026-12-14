@@ -190,7 +190,7 @@ export default function WorkerProfilePage() {
         <div className="row g-4">
           {/* LEFT MAIN PROFILE */}
           <div className="col-lg-8">
-            <div className="lf-dashboard-card p-4 mb-4">
+            <div className="lf-panel p-4 mb-4">
               <div className="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-4">
                 <div className="d-flex align-items-center gap-3">
                   <img
@@ -257,7 +257,7 @@ export default function WorkerProfilePage() {
             </div>
 
             {/* RATINGS & REVIEWS */}
-            <div className="lf-dashboard-card p-4">
+            <div className="lf-panel p-4">
               <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
                 <div>
                   <h5 className="fw-bold mb-0">Customer Reviews &amp; Ratings</h5>
@@ -328,7 +328,7 @@ export default function WorkerProfilePage() {
 
           {/* RIGHT BOOKING SIDEBAR */}
           <div className="col-lg-4">
-            <div className="lf-dashboard-card p-4 sticky-top" style={{ top: '88px' }}>
+            <div className="lf-panel p-4 sticky-top" style={{ top: '88px' }}>
               <h5 className="fw-bold mb-3">Quick Booking</h5>
               <div className="d-flex justify-content-between small mb-2">
                 <span className="text-muted">Base Visiting Fee</span>

@@ -204,7 +204,7 @@ export default function BookingPage() {
           </div>
         )}
 
-        <div className="lf-dashboard-card p-4 p-md-5">
+        <div className="lf-panel p-4 p-md-5">
           {step === 1 && (
             <div>
               <h4 className="fw-bold mb-1">1. Confirm Service Category</h4>
@@ -214,13 +214,11 @@ export default function BookingPage() {
                   <div key={svc.id} className="col-6 col-md-4">
                     <button
                       type="button"
-                      className={`btn w-100 p-3 text-start rounded-4 border-2 ${
-                        category === svc.id ? 'border-primary bg-primary-subtle' : 'border-secondary-subtle'
-                      }`}
+                      className={`lf-role-btn ${category === svc.id ? 'active' : ''}`}
                       onClick={() => setCategory(svc.id)}
                     >
                       <div className="fs-4 mb-1">{svc.icon}</div>
-                      <div className="fw-bold small">{svc.name}</div>
+                      <div className="lf-role-title" style={{ fontSize: '0.88rem' }}>{svc.name}</div>
                     </button>
                   </div>
                 ))}
@@ -293,13 +291,11 @@ export default function BookingPage() {
                   <div key={slot.value} className="col-md-6">
                     <button
                       type="button"
-                      className={`btn w-100 p-3 text-start rounded-4 border-2 ${
-                        timeSlot === slot.value ? 'border-primary bg-primary-subtle' : 'border-secondary-subtle'
-                      }`}
+                      className={`lf-role-btn ${timeSlot === slot.value ? 'active' : ''}`}
                       onClick={() => setTimeSlot(slot.value)}
                     >
-                      <div className="fw-bold">{slot.label}</div>
-                      <div className="small text-muted">{slot.value}</div>
+                      <div className="lf-role-title">{slot.label}</div>
+                      <div className="lf-role-sub">{slot.value}</div>
                     </button>
                   </div>
                 ))}

@@ -297,7 +297,7 @@ export default function WorkerSearchPage() {
             </div>
 
             {fetchError ? (
-              <div className="lf-dashboard-card p-5 text-center border-danger">
+              <div className="lf-panel p-5 text-center border-danger">
                 <i className="bi bi-wifi-off fs-1 text-danger mb-3 d-block" />
                 <h5 className="fw-bold">Failed to Connect to Worker Directory</h5>
                 <p className="text-muted small mb-3">{fetchError}</p>
@@ -306,18 +306,18 @@ export default function WorkerSearchPage() {
                 </button>
               </div>
             ) : loading ? (
-              <div className="lf-dashboard-card p-4">
+              <div className="lf-panel p-4">
                 <LoadingSpinner label="Searching verified technicians from MongoDB..." />
               </div>
             ) : viewMode === 'map' ? (
-              <div className="lf-dashboard-card p-3">
+              <div className="lf-panel p-3">
                 <LeafletMap mode="search" workers={workers} height="520px" />
                 <div className="small text-muted mt-2 text-center">
                   Click any map pin to view technician fees and profile link.
                 </div>
               </div>
             ) : workers.length === 0 ? (
-              <div className="lf-dashboard-card p-5 text-center">
+              <div className="lf-panel p-5 text-center">
                 {platformStats.registeredWorkers > 0 && !query && !category && stateFilter === 'all' && !area ? (
                   <>
                     <i className="bi bi-hourglass-split fs-1 text-warning mb-3 d-block" />

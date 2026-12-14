@@ -20,31 +20,41 @@ export function DashboardSidebar({ items = [], activeTab, onSelectTab, mobileOpe
 
   return (
     <>
-      {mobileOpen && (
-        <div
-          className="d-lg-none position-fixed top-0 start-0 w-100 h-100"
-          style={{ background: 'rgba(15, 23, 42, 0.5)', zIndex: 1035 }}
-          onClick={onCloseMobile}
-        />
-      )}
-      <aside className={`lf-sidebar ${mobileOpen ? 'show' : ''}`} id="lfSidebar">
-        <div className="lf-sidebar-logo">
+      <div
+        className={`lf-sidebar-backdrop ${mobileOpen ? 'open' : ''}`}
+        onClick={onCloseMobile}
+        aria-hidden={!mobileOpen}
+      />
+
+      <aside className={`lf-sidebar ${mobileOpen ? 'open' : ''}`} id="lfSidebar">
+        <div className="lf-sidebar-brand">
           <BrandLogo to="/" showTagline light size={36} />
         </div>
 
-        <div className="px-3 mb-2">
-          <Link to="/" className="btn btn-outline-light btn-sm w-100 rounded-pill py-1.5" style={{ fontSize: '0.78rem', opacity: 0.9 }}>
+        <div className="mb-3 px-1">
+          <Link
+            to="/"
+            className="btn btn-sm w-100 rounded-pill py-1.5 text-white border"
+            style={{
+              fontSize: '0.8rem',
+              background: 'rgba(255, 255, 255, 0.08)',
+              borderColor: 'rgba(148, 163, 184, 0.28)',
+            }}
+          >
             <i className="bi bi-arrow-left me-1" />
             <span>{t('nav.back_to_home', 'Back to Home')}</span>
           </Link>
         </div>
 
-        <ul className="lf-sidebar-nav">
-          {items.map((item) => (
-            <li key={item.id} className="lf-sidebar-item">
+        <nav className="nav flex-column flex-grow-1" aria-label="Dashboard navigation">
+          {items.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
               <button
+                key={item.id}
                 type="button"
-                className={`lf-sidebar-link w-100 text-start border-0 bg-transparent ${activeTab === item.id ? 'active' : ''}`}
+                className={`nav-link ${isActive ? 'active' : ''}`}
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
                   onSelectTab(item.id);
                   if (onCloseMobile) onCloseMobile();
@@ -58,20 +68,14 @@ export function DashboardSidebar({ items = [], activeTab, onSelectTab, mobileOpe
                   </span>
                 )}
               </button>
-            </li>
-          ))}
-        </ul>
+            );
+          })}
 
-        <div className="mt-auto px-3 pb-3">
-          <button
-            type="button"
-            className="lf-sidebar-link w-100 text-start border-0 bg-transparent text-danger-subtle"
-            onClick={handleLogout}
-          >
+          <button type="button" className="nav-link lf-logout mt-auto" onClick={handleLogout}>
             <i className="bi bi-box-arrow-right" />
             <span>{t('nav.logout', 'Logout')}</span>
           </button>
-        </div>
+        </nav>
       </aside>
     </>
   );
@@ -86,11 +90,11 @@ export function DashboardTopbar({
   unreadCount = 0,
 }) {
   return (
-    <header className="lf-topbar">
+    <header className="lf-topbar rounded-4 px-3 py-3">
       <div className="d-flex align-items-center gap-3">
         <button
           type="button"
-          className="btn btn-sm btn-outline-secondary d-lg-none"
+          className="btn btn-sm btn-outline-secondary lf-menu-toggle"
           onClick={onOpenMobileSidebar}
           aria-label="Open menu"
         >
@@ -118,12 +122,18 @@ export function DashboardTopbar({
             >
               <i className="bi bi-bell" />
               {unreadCount > 0 && (
-                <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style={{ fontSize: '0.62rem' }}>
+                <span
+                  className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                  style={{ fontSize: '0.62rem' }}
+                >
                   {unreadCount}
                 </span>
               )}
             </button>
-            <ul className="dropdown-menu dropdown-menu-end shadow-lg border-0 p-2" style={{ width: '320px', borderRadius: '16px', maxHeight: '380px', overflowY: 'auto' }}>
+            <ul
+              className="dropdown-menu dropdown-menu-end shadow-lg border-0 p-2"
+              style={{ width: '320px', borderRadius: '16px', maxHeight: '380px', overflowY: 'auto' }}
+            >
               <li className="px-2 py-1 fw-bold small border-bottom mb-1">Notifications</li>
               {notifications.length === 0 ? (
                 <li className="text-muted small text-center py-3">No notifications yet</li>
@@ -131,7 +141,9 @@ export function DashboardTopbar({
                 notifications.slice(0, 8).map((n, idx) => (
                   <li key={n.id || n._id || idx} className="px-2 py-2 border-bottom small">
                     <div className="fw-semibold">{n.title || 'Update'}</div>
-                    <div className="text-muted" style={{ fontSize: '0.78rem' }}>{n.message}</div>
+                    <div className="text-muted" style={{ fontSize: '0.78rem' }}>
+                      {n.message}
+                    </div>
                   </li>
                 ))
               )}

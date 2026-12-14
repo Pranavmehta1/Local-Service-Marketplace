@@ -208,18 +208,19 @@ export default function AuthPage() {
                 </div>
               )}
 
-              <div className="mx-auto w-100 my-auto" style={{ maxWidth: '520px' }}>
+              <div className="mx-auto w-100 my-auto lf-form-panel rounded-4 border p-4 p-md-5" style={{ maxWidth: '540px' }}>
                 <div className="row g-3 mb-4">
                   <div className="col-6">
                     <button
                       type="button"
-                      className={`btn w-100 p-3 text-start rounded-4 border-2 ${
-                        role === 'customer' ? 'border-primary bg-primary-subtle' : 'border-secondary-subtle'
-                      }`}
+                      className={`lf-role-btn ${role === 'customer' ? 'active' : ''}`}
                       onClick={() => setRole('customer')}
                     >
-                      <div className="fw-bold mb-1">👤 {t('auth.role_cust_title', 'I am a Customer')}</div>
-                      <div className="text-muted" style={{ fontSize: '0.78rem' }}>
+                      <div className="lf-role-title">
+                        <i className="bi bi-person-fill text-info" />
+                        <span>{t('auth.role_cust_title', 'I am a Customer')}</span>
+                      </div>
+                      <div className="lf-role-sub">
                         {t('auth.role_cust_desc', 'Book repair services for my home')}
                       </div>
                     </button>
@@ -227,13 +228,14 @@ export default function AuthPage() {
                   <div className="col-6">
                     <button
                       type="button"
-                      className={`btn w-100 p-3 text-start rounded-4 border-2 ${
-                        role === 'worker' ? 'border-primary bg-primary-subtle' : 'border-secondary-subtle'
-                      }`}
+                      className={`lf-role-btn ${role === 'worker' ? 'active' : ''}`}
                       onClick={() => setRole('worker')}
                     >
-                      <div className="fw-bold mb-1">🛠️ {t('auth.role_worker_title', 'I am a Worker')}</div>
-                      <div className="text-muted" style={{ fontSize: '0.78rem' }}>
+                      <div className="lf-role-title">
+                        <i className="bi bi-tools text-info" />
+                        <span>{t('auth.role_worker_title', 'I am a Worker')}</span>
+                      </div>
+                      <div className="lf-role-sub">
                         {t('auth.role_worker_desc', 'Provide skilled repair services & earn')}
                       </div>
                     </button>

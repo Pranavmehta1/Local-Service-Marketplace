@@ -25,29 +25,29 @@ export default function LanguageModal() {
             <div className="d-grid gap-3">
               <button
                 type="button"
-                className={`btn p-3 text-start rounded-4 border-2 ${lang === 'en' ? 'border-primary bg-primary-subtle' : 'border-secondary-subtle'}`}
+                className={`lf-role-btn ${lang === 'en' ? 'active' : ''}`}
                 onClick={() => dismissLangModal('en')}
               >
-                <div className="d-flex justify-content-between align-items-center">
+                <div className="d-flex justify-content-between align-items-center w-100">
                   <div>
-                    <div className="fw-bold">English</div>
-                    <div className="small text-muted">Explore trusted local home repair services in English</div>
+                    <div className="lf-role-title">English</div>
+                    <div className="lf-role-sub">Explore trusted local home repair services in English</div>
                   </div>
-                  <i className="bi bi-arrow-right-circle-fill fs-4 text-primary" />
+                  <i className="bi bi-arrow-right-circle-fill fs-4 text-info" />
                 </div>
               </button>
 
               <button
                 type="button"
-                className={`btn p-3 text-start rounded-4 border-2 ${lang === 'hi' ? 'border-primary bg-primary-subtle' : 'border-secondary-subtle'}`}
+                className={`lf-role-btn ${lang === 'hi' ? 'active' : ''}`}
                 onClick={() => dismissLangModal('hi')}
               >
-                <div className="d-flex justify-content-between align-items-center">
+                <div className="d-flex justify-content-between align-items-center w-100">
                   <div>
-                    <div className="fw-bold">हिंदी (Hindi)</div>
-                    <div className="small text-muted">घरेलू मरम्मत और सेवाओं के लिए हिंदी चुनें</div>
+                    <div className="lf-role-title">हिंदी (Hindi)</div>
+                    <div className="lf-role-sub">घरेलू मरम्मत और सेवाओं के लिए हिंदी चुनें</div>
                   </div>
-                  <i className="bi bi-arrow-right-circle-fill fs-4 text-primary" />
+                  <i className="bi bi-arrow-right-circle-fill fs-4 text-info" />
                 </div>
               </button>
             </div>

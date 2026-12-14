@@ -30,10 +30,10 @@
   gap: 10px;
   padding: 12px 16px;
   border-radius: 14px;
-  background: var(--lf-card-bg, #ffffff);
-  color: var(--lf-text-main, #0f172a);
+  background: var(--lf-card-bg, #0f172a);
+  color: var(--lf-text-main, #f8fafc);
   border: 1px solid var(--lf-border, rgba(148, 163, 184, 0.25));
-  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.25);
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
   font-size: 0.88rem;
   font-weight: 500;
   animation: lfFadeSlideIn 0.22s ease forwards;
@@ -67,4 +67,202 @@
 @keyframes lfShimmer {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
+}
+
+/* ==========================================================
+   Customer / Worker Selection Cards (Always Dark Navy in Dark Mode)
+   ========================================================== */
+[data-theme="dark"] .lf-role-btn,
+.lf-role-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 1rem 1.1rem;
+  border-radius: 16px;
+  border: 1.5px solid #334155 !important;
+  background-color: #0b1324 !important;
+  color: #f8fafc !important;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease;
+}
+
+.lf-role-btn .lf-role-title {
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.2rem;
+}
+
+.lf-role-btn .lf-role-sub {
+  font-size: 0.78rem;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+
+[data-theme="dark"] .lf-role-btn:hover,
+[data-theme="dark"] .lf-role-btn:focus-visible,
+.lf-role-btn:hover,
+.lf-role-btn:focus-visible {
+  background-color: #101c33 !important;
+  border-color: #38bdf8 !important;
+  color: #ffffff !important;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(2, 132, 199, 0.22);
+  outline: none;
+}
+
+[data-theme="dark"] .lf-role-btn.active,
+[data-theme="dark"] .lf-role-btn.active:hover,
+[data-theme="dark"] .lf-role-btn.active:focus-visible,
+[data-theme="dark"] .lf-role-btn.active:active,
+.lf-role-btn.active,
+.lf-role-btn.active:hover,
+.lf-role-btn.active:focus-visible,
+.lf-role-btn.active:active {
+  background-color: #0d1f3a !important;
+  border-color: #38bdf8 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.55), 0 10px 26px rgba(2, 132, 199, 0.38) !important;
+}
+
+.lf-role-btn.active .lf-role-title {
+  color: #ffffff !important;
+}
+
+.lf-role-btn.active .lf-role-sub {
+  color: #cbd5e1 !important;
+}
+
+[data-theme="light"] .lf-role-btn {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+[data-theme="light"] .lf-role-btn .lf-role-title {
+  color: #0f172a;
+}
+
+[data-theme="light"] .lf-role-btn .lf-role-sub {
+  color: #64748b;
+}
+
+[data-theme="light"] .lf-role-btn:hover {
+  background-color: #f0f9ff !important;
+  border-color: #0284c7 !important;
+  color: #0f172a !important;
+}
+
+[data-theme="light"] .lf-role-btn.active,
+[data-theme="light"] .lf-role-btn.active:hover {
+  background-color: #0b172d !important;
+  border-color: #0284c7 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="light"] .lf-role-btn.active .lf-role-title {
+  color: #ffffff !important;
+}
+
+[data-theme="light"] .lf-role-btn.active .lf-role-sub {
+  color: #cbd5e1 !important;
+}
+
+/* ==========================================================
+   Dashboard Sidebar Contrast, Active Blue State & Clickability
+   ========================================================== */
+.lf-sidebar {
+  z-index: 1050 !important;
+  pointer-events: auto !important;
+  background: linear-gradient(180deg, #0b1120 0%, #0d1a2e 100%) !important;
+  border-right: 1px solid #1e293b !important;
+}
+
+[data-theme="dark"] .lf-sidebar .nav-link,
+.lf-sidebar .nav-link {
+  width: 100%;
+  border: 1px solid transparent;
+  background: rgba(15, 23, 42, 0.42) !important;
+  color: #e2e8f0 !important;
+  border-radius: 12px;
+  padding: 0.72rem 0.95rem;
+  margin-bottom: 0.35rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto !important;
+  position: relative;
+  z-index: 2;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+}
+
+.lf-sidebar .nav-link i {
+  font-size: 1.08rem;
+  width: 22px;
+  text-align: center;
+  color: inherit;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .lf-sidebar .nav-link:hover,
+.lf-sidebar .nav-link:hover {
+  background: rgba(56, 189, 248, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.3) !important;
+  color: #ffffff !important;
+}
+
+[data-theme="dark"] .lf-sidebar .nav-link.active,
+[data-theme="dark"] .lf-sidebar .nav-link.active:hover,
+.lf-sidebar .nav-link.active,
+.lf-sidebar .nav-link.active:hover {
+  background: linear-gradient(135deg, #0284c7, #0369a1) !important;
+  border-color: rgba(56, 189, 248, 0.55) !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.4) !important;
+}
+
+[data-theme="dark"] .lf-sidebar .nav-link.lf-logout,
+.lf-sidebar .nav-link.lf-logout {
+  background: rgba(239, 68, 68, 0.1) !important;
+  color: #fca5a5 !important;
+  margin-top: auto;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .lf-sidebar .nav-link.lf-logout:hover,
+.lf-sidebar .nav-link.lf-logout:hover {
+  background: rgba(239, 68, 68, 0.22) !important;
+  color: #ffffff !important;
+}
+
+[data-theme="dark"] .lf-dash {
+  background: #070b14 !important;
+}
+
+[data-theme="dark"] .lf-main {
+  color: #f1f5f9 !important;
+}
+
+[data-theme="dark"] .lf-form-panel .nav-pills {
+  background: #0b1324;
+  border-color: #334155 !important;
+}
+
+[data-theme="dark"] .lf-form-panel .nav-pills .nav-link {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .lf-form-panel .nav-pills .nav-link.active {
+  background: linear-gradient(135deg, #0284c7, #0369a1);
+  color: #ffffff;
 }

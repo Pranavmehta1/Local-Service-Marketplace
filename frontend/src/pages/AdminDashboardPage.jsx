@@ -12,6 +12,9 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { getServiceName } from '../utils/constants.js';
 import { normalizeBooking, normalizeWorker } from '../utils/normalizers.js';
+import useDashboardTab from '../hooks/useDashboardTab.js';
+
+const ADMIN_TABS = ['overview', 'verification', 'bookings', 'complaints', 'workers', 'customers', 'reviews'];
 
 export default function AdminDashboardPage() {
   const { user, login } = useAuth();
@@ -20,7 +23,7 @@ export default function AdminDashboardPage() {
   if (user && user.role === 'customer') return <Navigate to="/customer/dashboard" replace />;
   if (user && user.role === 'worker') return <Navigate to="/worker/dashboard" replace />;
 
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useDashboardTab(ADMIN_TABS, 'overview');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [authRequired, setAuthRequired] = useState(false);
@@ -217,7 +220,7 @@ export default function AdminDashboardPage() {
 
   return (
     <PageTransition>
-      <div className="lf-dashboard-wrap">
+      <div className="lf-dash">
         <DashboardSidebar
           items={sidebarItems}
           activeTab={activeTab}
@@ -226,7 +229,7 @@ export default function AdminDashboardPage() {
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
 
-        <div className="lf-main-content">
+        <div className="lf-main">
           <DashboardTopbar
             title="Platform Overview & Control"
             subtitle="LocalFix Administration Panel"
@@ -239,7 +242,7 @@ export default function AdminDashboardPage() {
             {loading ? (
               <LoadingSpinner label="Syncing LocalFix Admin Panel..." />
             ) : authRequired ? (
-              <div className="lf-dashboard-card p-4 p-md-5 mx-auto" style={{ maxWidth: '460px' }}>
+              <div className="lf-panel p-4 p-md-5 mx-auto" style={{ maxWidth: '460px' }}>
                 <div className="text-center mb-4">
                   <div className="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary mb-2" style={{ width: '52px', height: '52px' }}>
                     <i className="bi bi-shield-lock-fill fs-4" />
@@ -290,13 +293,13 @@ export default function AdminDashboardPage() {
 
                     <div className="row g-4">
                       <div className="col-lg-7">
-                        <div className="lf-dashboard-card p-4">
+                        <div className="lf-panel p-4">
                           <h6 className="fw-bold mb-3">Platform Activity Metrics</h6>
                           <canvas ref={barChartRef} height="130" />
                         </div>
                       </div>
                       <div className="col-lg-5">
-                        <div className="lf-dashboard-card p-4">
+                        <div className="lf-panel p-4">
                           <h6 className="fw-bold mb-3">Account Distribution</h6>
                           <canvas ref={pieChartRef} height="130" />
                         </div>
@@ -306,7 +309,7 @@ export default function AdminDashboardPage() {
                 )}
 
                 {activeTab === 'verification' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <div className="d-flex justify-content-between align-items-center mb-3">
                       <h5 className="fw-bold mb-0">Worker Verification Requests</h5>
                       <span className="badge bg-warning text-dark rounded-pill px-3 py-1">{pendingWorkers.length} pending</span>
@@ -371,7 +374,7 @@ export default function AdminDashboardPage() {
                 )}
 
                 {activeTab === 'bookings' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-3">All Platform Bookings</h5>
                     {bookings.length === 0 ? (
                       <EmptyState icon="bi-calendar2" title="No bookings recorded yet" />
@@ -407,7 +410,7 @@ export default function AdminDashboardPage() {
                 )}
 
                 {activeTab === 'complaints' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-3">Customer Complaints</h5>
                     {complaints.length === 0 ? (
                       <EmptyState icon="bi-shield-check" title="No complaints" />
@@ -439,7 +442,7 @@ export default function AdminDashboardPage() {
                 )}
 
                 {activeTab === 'workers' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-3">Registered &amp; Verified Workers</h5>
                     {allWorkers.length === 0 ? (
                       <EmptyState icon="bi-tools" title="No workers registered yet" />
@@ -473,7 +476,7 @@ export default function AdminDashboardPage() {
                 )}
 
                 {activeTab === 'customers' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-3">Registered Customers</h5>
                     {customers.length === 0 ? (
                       <EmptyState icon="bi-people" title="No customers registered yet" />
@@ -505,7 +508,7 @@ export default function AdminDashboardPage() {
                 )}
 
                 {activeTab === 'reviews' && (
-                  <div className="lf-dashboard-card p-4">
+                  <div className="lf-panel p-4">
                     <h5 className="fw-bold mb-3">Platform Reviews</h5>
                     {reviews.length === 0 ? (
                       <EmptyState icon="bi-star" title="No reviews recorded yet" />
