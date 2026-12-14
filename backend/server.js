@@ -35,7 +35,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/platform', statsRoutes);
 app.use('/api/stats', statsRoutes);
 
-// Serve compiled React SPA build when available, fallback to raw frontend dir
+// Serve compiled React SPA build when available (UI dark-theme & sidebar sync)
 const distDir = path.resolve(__dirname, '../frontend/dist');
 const legacyFrontendDir = path.resolve(__dirname, '../frontend');
 const frontendDir = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : legacyFrontendDir;

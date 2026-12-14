@@ -185,7 +185,7 @@ export default function AuthPage() {
               </div>
             </div>
 
-            <div className="col-lg-7 d-flex flex-column p-4 p-md-5">
+            <div className="col-lg-7 d-flex flex-column p-4 p-md-5 lf-auth-panel-bg">
               <div className="d-flex justify-content-between align-items-center mb-4">
                 <Link to="/" className="btn btn-sm btn-outline-secondary rounded-pill px-3">
                   <i className="bi bi-arrow-left me-1" />
