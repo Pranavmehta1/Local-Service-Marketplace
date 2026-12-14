@@ -147,61 +147,92 @@
 .lf-section-eyebrow { display:inline-flex; align-items:center; gap:8px; background:rgba(2,132,199,0.08); border:1px solid rgba(2,132,199,0.2); color:#0284C7; font-size:0.78rem; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; padding:6px 14px; border-radius:100px; }
 .lf-section-h2 { font-size:clamp(1.8rem,3.5vw,2.5rem); font-weight:800; letter-spacing:-0.03em; color:#0B1120; }
 
-/* Service Cards Entrance Animations:
-   Top 4 cards enter from outside left edge (-100vw).
-   Bottom 4 cards enter from outside right edge (100vw).
-   Slide duration: ~1.6s with smooth ease-out and ~180ms stagger delays. */
-#services .row > div:nth-child(n+1):nth-child(-n+4) {
-  opacity: 0;
-  transform: translate3d(-100vw, 0, 0);
-  transition: opacity 1.6s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 1.6s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: opacity, transform;
-}
-#services .row > div:nth-child(1) { transition-delay: 0.05s; }
-#services .row > div:nth-child(2) { transition-delay: 0.23s; }
-#services .row > div:nth-child(3) { transition-delay: 0.41s; }
-#services .row > div:nth-child(4) { transition-delay: 0.59s; }
-
-#services .row > div:nth-child(n+5):nth-child(-n+8) {
-  opacity: 0;
-  transform: translate3d(100vw, 0, 0);
-  transition: opacity 1.6s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 1.6s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: opacity, transform;
-}
-#services .row > div:nth-child(5) { transition-delay: 0.05s; }
-#services .row > div:nth-child(6) { transition-delay: 0.23s; }
-#services .row > div:nth-child(7) { transition-delay: 0.41s; }
-#services .row > div:nth-child(8) { transition-delay: 0.59s; }
-
-/* When section is in view (.visible active) */
-#services .row > div:nth-child(n+1):nth-child(-n+8).visible {
-  opacity: 1 !important;
-  transform: translate3d(0, 0, 0) !important;
+/* Service Cards Entrance & Polished Hover Zoom */
+#services .row > div {
+  opacity: 1;
+  transform: none;
+  animation: lfServiceCardFade 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #services .row > div:nth-child(n+1):nth-child(-n+8) {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
+@keyframes lfServiceCardFade {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
 .lf-cat-card {
-  border-radius:20px; overflow:hidden;
-  border:1.5px solid #E2E8F0; background:#fff;
-  transition:all 0.35s cubic-bezier(0.175,0.885,0.32,1.275);
-  cursor:pointer; text-decoration:none; display:block;
-  box-shadow:0 2px 10px rgba(15,23,42,0.04);
-  height:100%;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1.5px solid #E2E8F0;
+  background: #fff;
+  transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              box-shadow 0.35s ease,
+              border-color 0.35s ease;
+  cursor: pointer;
+  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  height: 100%;
 }
-.lf-cat-card:hover { transform:translateY(-9px); box-shadow:0 22px 52px rgba(2,132,199,0.14); border-color:#BAE6FD; }
+.lf-cat-card:hover {
+  transform: translateY(-8px);
+  box-shadow: 0 22px 48px rgba(2, 132, 199, 0.16);
+  border-color: #38BDF8;
+}
+.lf-cat-img-wrap {
+  position: relative;
+  height: 195px;
+  overflow: hidden;
+  background: #0B1324;
+}
+.lf-cat-img-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.lf-cat-card:hover .lf-cat-img-photo {
+  transform: scale(1.08);
+}
+.lf-cat-img-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(5, 8, 17, 0.05) 35%, rgba(5, 8, 17, 0.65) 100%);
+  pointer-events: none;
+}
+.lf-cat-float-icon {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(14, 23, 38, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #38BDF8;
+  font-size: 1.05rem;
+  backdrop-filter: blur(8px);
+  transition: transform 0.3s ease, background 0.3s ease;
+}
+.lf-cat-card:hover .lf-cat-float-icon {
+  transform: scale(1.08);
+  background: #0284C7;
+  color: #fff;
+}
 .lf-cat-img { height:150px; display:flex; align-items:center; justify-content:center; font-size:4rem; position:relative; }
-.lf-cat-body { padding:16px 18px 18px; }
-.lf-cat-name { font-family:'Sora',sans-serif; font-weight:700; font-size:0.95rem; color:#0B1120; margin-bottom:4px; }
-.lf-cat-desc { color:#64748B; font-size:0.78rem; line-height:1.5; margin-bottom:10px; }
+.lf-cat-body { padding:18px 20px 20px; flex-grow: 1; display: flex; flex-direction: column; }
+.lf-cat-name { font-family:'Sora',sans-serif; font-weight:700; font-size:1.05rem; color:#0B1120; margin-bottom:6px; }
+.lf-cat-desc { color:#64748B; font-size:0.82rem; line-height:1.55; margin-bottom:14px; flex-grow: 1; }
 .lf-cat-meta { display:flex; align-items:center; justify-content:space-between; }
 .lf-cat-avail { font-size:0.73rem; color:#0284C7; font-weight:600; background:#EFF6FF; border:1px solid #BAE6FD; border-radius:100px; padding:3px 10px; }
 .lf-cat-arrow { width:28px; height:28px; border-radius:50%; background:#EFF6FF; display:flex; align-items:center; justify-content:center; color:#0284C7; font-size:0.78rem; transition:all 0.2s; }

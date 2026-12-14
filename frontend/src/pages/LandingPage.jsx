@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar.jsx';
+import CoreServicesSection from '../components/CoreServicesSection.jsx';
 import LanguageModal from '../components/LanguageModal.jsx';
 import StarRating from '../components/StarRating.jsx';
 import PageTransition from '../components/PageTransition.jsx';
@@ -15,16 +16,6 @@ const HERO_PILLS = [
   { id: 'carpenter', icon: 'bi-hammer', nameKey: 'service.carpenter', nameFallback: 'Carpenter', subKey: 'service.carpenter_desc', subFallback: 'Doors · Furniture', delay: '1.5s' },
   { id: 'cleaning', icon: 'bi-stars', nameKey: 'service.cleaning', nameFallback: 'Home Cleaning', subKey: 'service.cleaning_desc', subFallback: 'Deep · Kitchen · Sofa', delay: '2s' },
   { id: 'appliance_repair', icon: 'bi-cpu-fill', nameKey: 'service.appliance_repair', nameFallback: 'Appliance Repair', subKey: 'service.appliance_repair_desc', subFallback: 'Fridge · Washer · Geyser', delay: '2.5s' },
-];
-
-const CORE_CARDS = [
-  { id: 'electrician', nameKey: 'service.electrician', descKey: 'service.electrician_desc', img: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=600&q=80', delay: 'delay-1' },
-  { id: 'plumber', nameKey: 'service.plumber', descKey: 'service.plumber_desc', img: 'https://images.unsplash.com/photo-1581244277943-fe4a9c777189?auto=format&fit=crop&w=600&q=80', delay: 'delay-2' },
-  { id: 'ac_repair', nameKey: 'service.ac_repair', descKey: 'service.ac_repair_desc', img: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=600&q=80', delay: 'delay-3' },
-  { id: 'carpenter', nameKey: 'service.carpenter', descKey: 'service.carpenter_desc', img: 'https://images.unsplash.com/photo-1533090161767-e6ffed986c88?auto=format&fit=crop&w=600&q=80', delay: 'delay-4' },
-  { id: 'cleaning', nameKey: 'service.cleaning', descKey: 'service.cleaning_desc', img: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=600&q=80', delay: 'delay-1' },
-  { id: 'ro_repair', nameKey: 'service.ro_repair', descKey: 'service.ro_repair_desc', img: 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?auto=format&fit=crop&w=600&q=80', delay: 'delay-2' },
-  { id: 'appliance_repair', nameKey: 'service.appliance_repair', descKey: 'service.appliance_repair_desc', img: 'https://images.unsplash.com/photo-1581092921461-eab62e97a780?auto=format&fit=crop&w=600&q=80', delay: 'delay-3' },
 ];
 
 export default function LandingPage() {
@@ -53,10 +44,16 @@ export default function LandingPage() {
           }
         });
       },
-      { threshold: 0.08 }
+      { threshold: 0.02, rootMargin: '80px 0px' }
     );
     els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    const fallbackTimer = setTimeout(() => {
+      els.forEach((el) => el.classList.add('visible'));
+    }, 600);
+    return () => {
+      clearTimeout(fallbackTimer);
+      io.disconnect();
+    };
   }, []);
 
   useEffect(() => {
@@ -203,63 +200,7 @@ export default function LandingPage() {
       </section>
 
       {/* CORE SERVICES */}
-      <section className="lf-cat-section" id="services">
-        <div className="container">
-          <div className="text-center mb-5 reveal">
-            <span className="lf-section-eyebrow">{t('service.core_title', 'Our Core Services')}</span>
-            <h2 className="lf-section-h2 mt-3 mb-2">
-              <span>{t('service.core_title', 'All home service needs,')}</span>
-              <br />
-              <span>{t('service.core_sub', 'one platform')}</span>
-            </h2>
-            <p className="text-muted" style={{ maxWidth: '500px', margin: '0 auto' }}>
-              {t('service.core_sub', 'Click any category to see verified workers near you.')}
-            </p>
-          </div>
-
-          <div className="row g-4">
-            {CORE_CARDS.map((card) => (
-              <div key={card.id} className={`col-6 col-md-4 col-lg-3 reveal ${card.delay}`}>
-                <Link to={`/workers?category=${card.id}`} className="lf-cat-card">
-                  <div
-                    className="lf-cat-img"
-                    style={{ backgroundImage: `url('${card.img}')`, backgroundSize: 'cover', backgroundPosition: 'center' }}
-                  />
-                  <div className="lf-cat-body">
-                    <div className="lf-cat-name">{t(card.nameKey)}</div>
-                    <div className="lf-cat-desc">{t(card.descKey)}</div>
-                    <div className="lf-cat-meta">
-                      <span className="lf-cat-avail">{t('service.available_now', 'Available Now')}</span>
-                      <div className="lf-cat-arrow"><i className="bi bi-arrow-right" /></div>
-                    </div>
-                  </div>
-                </Link>
-              </div>
-            ))}
-
-            <div className="col-6 col-md-4 col-lg-3 reveal delay-4">
-              <Link to="/workers" className="lf-cat-card">
-                <div
-                  className="lf-cat-img"
-                  style={{
-                    backgroundImage: "url('https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=600&q=80')",
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center',
-                  }}
-                />
-                <div className="lf-cat-body">
-                  <div className="lf-cat-name">{t('service.browse_all', 'Browse All Services')}</div>
-                  <div className="lf-cat-desc">{t('service.browse_all_desc', 'See all workers by category, rating & price')}</div>
-                  <div className="lf-cat-meta">
-                    <span className="lf-cat-avail">{t('service.all_services_tag', 'All Services')}</span>
-                    <div className="lf-cat-arrow"><i className="bi bi-arrow-right" /></div>
-                  </div>
-                </div>
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
+      <CoreServicesSection />
 
       {/* HOW IT WORKS */}
       <section className="lf-hiw" id="how-it-works">
