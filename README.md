@@ -75,3 +75,23 @@ The frontend is static HTML/CSS/JS — no build step. Two ways to view it:
   local `multer` storage both work fine for a college project).
 - Deploy: backend to Render/Railway, frontend to Netlify/Vercel, DB to
   MongoDB Atlas — all have free tiers suitable for a portfolio deployment.
+
+
+
+---
+
+## Repository Classification – Three Parts
+
+### Part 1: Source Code / Application
+- `frontend/` – Frontend code and user interface.
+- `backend/` – Server-side code and APIs.
+- `index.html` – Main HTML entry point.
+
+### Part 2: Documentation
+- `README.md` – Project overview and setup instructions.
+- `ARCHITECTURE.md` – System architecture and technical details.
+
+### Part 3: Configuration and Deployment
+- `.gitignore` – Specifies files ignored by Git.
+- `render.yaml` – Render deployment configuration.
+- `vercel.json` – Vercel configuration and routing settings.
