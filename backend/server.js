@@ -39,12 +39,19 @@ app.use('/api/stats', statsRoutes);
 const distDir = path.resolve(__dirname, '../frontend/dist');
 const legacyFrontendDir = path.resolve(__dirname, '../frontend');
 const frontendDir = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : legacyFrontendDir;
-app.use(express.static(frontendDir));
+app.use(express.static(frontendDir, {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('index.html')) {
+      res.setHeader('Cache-Control', 'no-store, must-revalidate');
+    }
+  },
+}));
 
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api')) return next();
   const direct = path.join(frontendDir, req.path);
   if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return res.sendFile(direct);
+  res.setHeader('Cache-Control', 'no-store, must-revalidate');
   res.sendFile(path.join(frontendDir, 'index.html'));
 });
 
