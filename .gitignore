@@ -1,17 +1,22 @@
 # Dependencies
 node_modules/
+CE1/backend/node_modules/
+CE2/node_modules/
+FE/node_modules/
 package-lock.json
 
 # Environment & Secrets
 .env
 .env.*
 *.env
+!.env.example
 *.pem
 *.key
 *.cert
 
 # Vercel & Deployments
 .vercel/
+FE/.vercel/
 
 # Logs & Temporary Files
 *.log
@@ -31,6 +36,7 @@ cloudflared*
 
 # Database Backups & Dumps
 backups/
-backend/backups/
+CE1/backend/backups/
+CE2/backups/
 *.dump
 *.bson

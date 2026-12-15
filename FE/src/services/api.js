@@ -4,6 +4,10 @@ function resolveApiBaseUrl() {
   if (typeof window === 'undefined') return '/api';
   if (window.API_BASE_URL) return window.API_BASE_URL.replace(/\/$/, '');
 
+  if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) {
+    return import.meta.env.VITE_API_BASE_URL.replace(/\/$/, '');
+  }
+
   const customOverride = localStorage.getItem('lf_api_url');
   if (customOverride && customOverride.trim() !== '') {
     return customOverride.trim().replace(/\/$/, '');

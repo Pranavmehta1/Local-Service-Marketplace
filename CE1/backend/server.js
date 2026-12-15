@@ -35,23 +35,23 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/platform', statsRoutes);
 app.use('/api/stats', statsRoutes);
 
-// Serve compiled React SPA build when available (UI dark-theme & sidebar sync)
-const distDir = path.resolve(__dirname, '../frontend/dist');
-const legacyFrontendDir = path.resolve(__dirname, '../frontend');
-const frontendDir = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : legacyFrontendDir;
-app.use(express.static(frontendDir, {
-  setHeaders(res, filePath) {
-    if (filePath.endsWith('index.html')) {
-      res.setHeader('Cache-Control', 'no-store, must-revalidate');
-    }
-  },
-}));
+// Serve frontend static files
+const frontendDir = path.resolve(__dirname, '../frontend');
+app.use(express.static(frontendDir));
+
+// Clean URL support for /pages/...
+app.get('/pages/:page', (req, res, next) => {
+  const filePath = path.join(frontendDir, 'pages', `${req.params.page}.html`);
+  if (fs.existsSync(filePath)) return res.sendFile(filePath);
+  next();
+});
 
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api')) return next();
   const direct = path.join(frontendDir, req.path);
   if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return res.sendFile(direct);
-  res.setHeader('Cache-Control', 'no-store, must-revalidate');
+  const withHtml = path.join(frontendDir, `${req.path}.html`);
+  if (fs.existsSync(withHtml)) return res.sendFile(withHtml);
   res.sendFile(path.join(frontendDir, 'index.html'));
 });
 

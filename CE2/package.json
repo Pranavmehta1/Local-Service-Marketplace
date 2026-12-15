@@ -1,7 +1,7 @@
 {
-  "name": "localfix-backend",
+  "name": "localfix-ce2-backend",
   "version": "1.0.0",
-  "description": "LocalFix - local home services marketplace API",
+  "description": "LocalFix CE2 - Complete MVC Express + MongoDB backend API",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
