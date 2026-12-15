@@ -2,7 +2,7 @@
 
 "Trusted local services, right at your doorstep."
 
-A full-stack home-services marketplace (**Electrician**, **Plumber**, **AC Repair**, **RO Repair**, **Carpenter**, **Home Cleaning**, **Appliance Repair**) with three user roles — **Customer**, **Service Worker**, and **Admin** — organized into three clear project folders for evaluation and deployment.
+A full-stack home-services marketplace (**Electrician**, **Plumber**, **AC Repair**, **RO Repair**, **Carpenter**, **Home Cleaning**, **Appliance Repair**) with three user roles — **Customer**, **Service Worker**, and **Admin** — organized into three clear academic project folders (`CE1`, `CE2`, and `FE`).
 
 ---
 
@@ -91,3 +91,11 @@ npm run build             # Outputs production bundle to FE/dist/
 
 - Never commit `.env` files, database passwords, or JWT secrets.
 - Configure variables via `.env` locally (using `.env.example` templates in `CE1/backend/`, `CE2/`, and `FE/`) or via your hosting platform's environment settings.
+
+---
+
+## Repository Classification Overview
+
+- **Application Projects:** `CE1/`, `CE2/`, `FE/`, `index.html`
+- **Documentation:** `README.md`, `ARCHITECTURE.md`
+- **Configuration & Deployment:** `.gitignore`, `render.yaml`, `vercel.json`
